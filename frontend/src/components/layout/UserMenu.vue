@@ -1,0 +1,90 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+
+import MaterialIcon from '@/components/base/MaterialIcon.vue'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
+const router = useRouter()
+
+const isOpen = ref(false)
+const rootRef = ref(null)
+
+// Chưa có đăng nhập thật (Sprint 1) nên hiển thị nhãn chung, không dùng tên giả
+const displayName = computed(() => authStore.user?.name ?? 'Sinh viên')
+const email = computed(() => authStore.user?.email ?? 'Chưa đăng nhập')
+
+function onDocumentClick(event) {
+  if (!rootRef.value?.contains(event.target)) isOpen.value = false
+}
+
+function onKeydown(event) {
+  if (event.key === 'Escape') isOpen.value = false
+}
+
+function logout() {
+  authStore.clearSession()
+  isOpen.value = false
+  router.push({ name: 'login' })
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <div ref="rootRef" class="relative">
+    <button
+      type="button"
+      class="group flex items-center gap-space-xs rounded-full p-1 transition-colors hover:bg-surface-container-low"
+      :aria-expanded="isOpen"
+      aria-haspopup="menu"
+      aria-label="Tài khoản"
+      @click="isOpen = !isOpen"
+    >
+      <span class="flex size-8 items-center justify-center rounded-full bg-primary text-on-primary">
+        <MaterialIcon name="person" :size="18" />
+      </span>
+      <MaterialIcon
+        name="expand_more"
+        :size="18"
+        class="hidden text-outline transition-colors group-hover:text-on-surface lg:inline"
+      />
+    </button>
+
+    <Transition
+      enter-active-class="transition duration-150 ease-out"
+      enter-from-class="scale-95 opacity-0"
+      leave-active-class="transition duration-100 ease-in"
+      leave-to-class="scale-95 opacity-0"
+    >
+      <div
+        v-if="isOpen"
+        class="absolute right-0 mt-2 w-60 origin-top-right rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-space-xs shadow-tier-2"
+        role="menu"
+      >
+        <div class="border-b border-outline-variant/30 px-space-sm py-space-sm">
+          <p class="truncate font-label-lg text-label-lg text-on-surface">{{ displayName }}</p>
+          <p class="truncate font-body-sm text-body-sm text-on-surface-variant">{{ email }}</p>
+        </div>
+        <button
+          type="button"
+          role="menuitem"
+          class="mt-space-xs flex w-full items-center gap-space-sm rounded-lg px-space-sm py-space-sm font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-error"
+          @click="logout"
+        >
+          <MaterialIcon name="logout" :size="18" />
+          Đăng xuất
+        </button>
+      </div>
+    </Transition>
+  </div>
+</template>
