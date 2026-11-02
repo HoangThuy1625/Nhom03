@@ -13,6 +13,12 @@ const props = defineProps({
   type: { type: String, default: 'text' },
   iconLeft: { type: String, default: null },
   hint: { type: String, default: '' },
+  /** 'success' dùng cho phản hồi hợp lệ, vd: "Mật khẩu xác nhận trùng khớp." */
+  hintTone: {
+    type: String,
+    default: 'default',
+    validator: (value) => ['default', 'success'].includes(value),
+  },
   error: { type: String, default: '' },
   required: { type: Boolean, default: false },
 })
@@ -69,7 +75,13 @@ const hasMessage = computed(() => Boolean(props.error || props.hint))
       v-if="hasMessage"
       :id="messageId"
       class="font-body-sm text-[12px] leading-4"
-      :class="error ? 'text-error' : 'text-on-surface-variant'"
+      :class="
+        error
+          ? 'text-error'
+          : hintTone === 'success'
+            ? 'text-status-success'
+            : 'text-on-surface-variant'
+      "
       :role="error ? 'alert' : undefined"
     >
       {{ error || hint }}

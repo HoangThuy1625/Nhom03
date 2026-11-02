@@ -6,6 +6,12 @@ import MaterialIcon from './MaterialIcon.vue'
 
 const model = defineModel({ type: String, default: '' })
 
+defineProps({
+  iconLeft: { type: String, default: 'lock' },
+  /** 'current-password' cho đăng nhập, 'new-password' cho đăng ký */
+  autocomplete: { type: String, default: 'current-password' },
+})
+
 const isVisible = ref(false)
 </script>
 
@@ -13,8 +19,8 @@ const isVisible = ref(false)
   <BaseInput
     v-model="model"
     :type="isVisible ? 'text' : 'password'"
-    icon-left="lock"
-    autocomplete="current-password"
+    :icon-left="iconLeft"
+    :autocomplete="autocomplete"
   >
     <template v-if="$slots['label-action']" #label-action>
       <slot name="label-action" />
