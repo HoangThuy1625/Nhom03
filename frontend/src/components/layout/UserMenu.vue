@@ -11,9 +11,9 @@ const router = useRouter()
 const isOpen = ref(false)
 const rootRef = ref(null)
 
-// Chưa có đăng nhập thật (Sprint 1) nên hiển thị nhãn chung, không dùng tên giả
-const displayName = computed(() => authStore.user?.name ?? 'Sinh viên')
-const email = computed(() => authStore.user?.email ?? 'Chưa đăng nhập')
+// Thông tin do server trả về sau khi xác thực (route này chỉ vào được khi đã đăng nhập)
+const displayName = computed(() => authStore.user?.name || 'Sinh viên')
+const email = computed(() => authStore.user?.email ?? '')
 
 function onDocumentClick(event) {
   if (!rootRef.value?.contains(event.target)) isOpen.value = false
@@ -23,8 +23,12 @@ function onKeydown(event) {
   if (event.key === 'Escape') isOpen.value = false
 }
 
-function logout() {
-  authStore.clearSession()
+const isLoggingOut = ref(false)
+
+async function logout() {
+  isLoggingOut.value = true
+  await authStore.logout()
+  isLoggingOut.value = false
   isOpen.value = false
   router.push({ name: 'login' })
 }
@@ -78,11 +82,12 @@ onBeforeUnmount(() => {
         <button
           type="button"
           role="menuitem"
-          class="mt-space-xs flex w-full items-center gap-space-sm rounded-lg px-space-sm py-space-sm font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-error"
+          class="mt-space-xs flex w-full items-center gap-space-sm rounded-lg px-space-sm py-space-sm font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-error disabled:opacity-60"
+          :disabled="isLoggingOut"
           @click="logout"
         >
           <MaterialIcon name="logout" :size="18" />
-          Đăng xuất
+          {{ isLoggingOut ? 'Đang đăng xuất...' : 'Đăng xuất' }}
         </button>
       </div>
     </Transition>

@@ -1,6 +1,7 @@
 /**
  * meta.layout: 'public' (Layout B) | 'app' (Layout A – sidebar)
- * meta.requiresAuth / meta.guestOnly: được navigation guard sử dụng từ Sprint 1 (khi có đăng nhập).
+ * meta.requiresAuth: chỉ sinh viên đã đăng nhập (xem router/guards.js).
+ * meta.guestOnly: chỉ dành cho khách; sinh viên đã đăng nhập được chuyển về /dashboard.
  * meta.title: tiêu đề tab trình duyệt và breadcrumb trên header.
  */
 const publicRoutes = [
@@ -8,7 +9,7 @@ const publicRoutes = [
     path: '/',
     name: 'landing',
     component: () => import('@/pages/LandingPage.vue'),
-    meta: { layout: 'public', title: 'Trang chủ' },
+    meta: { layout: 'public', guestOnly: true, title: 'Trang chủ' },
   },
   {
     path: '/login',

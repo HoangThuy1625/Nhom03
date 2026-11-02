@@ -1,14 +1,19 @@
 <script setup>
-import PagePlaceholder from '@/components/layout/PagePlaceholder.vue'
+import LandingAbout from '@/components/features/landing/LandingAbout.vue'
+import LandingCta from '@/components/features/landing/LandingCta.vue'
+import LandingFeatures from '@/components/features/landing/LandingFeatures.vue'
+import LandingHero from '@/components/features/landing/LandingHero.vue'
+import LandingSteps from '@/components/features/landing/LandingSteps.vue'
 </script>
 
 <template>
-  <div class="mx-auto max-w-7xl px-4 py-space-2xl sm:px-6 lg:px-8">
-    <PagePlaceholder
-      title="EduAI LMS"
-      icon="school"
-      :sprint="1"
-      description="Trang giới thiệu hệ thống theo thiết kế Stitch “Trang chủ trước đăng nhập”."
-    />
+  <!-- Trang chủ trước đăng nhập (Stitch: trang_ch_eduai_lms_tr_c_ng_nh_p). Khối "Học phần sẵn sàng
+       trải nghiệm" của Stitch bị lược bỏ vì danh mục khóa học nằm ngoài phạm vi đồ án. -->
+  <div class="flex w-full flex-col">
+    <LandingHero />
+    <LandingFeatures />
+    <LandingSteps />
+    <LandingAbout />
+    <LandingCta />
   </div>
 </template>
