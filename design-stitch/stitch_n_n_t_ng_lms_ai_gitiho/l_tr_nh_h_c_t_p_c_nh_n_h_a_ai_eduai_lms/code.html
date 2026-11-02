@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+
+<html lang="vi"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_standard" name="shell-type"/><title>EduAI LMS - Nền tảng Học tập Trực tuyến Cá nhân hóa với AI</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"surface-container-low":"#f2f3ff","on-error":"#ffffff","inverse-on-surface":"#eef0ff","secondary":"#0051d5","outline":"#75777d","on-background":"#131b2e","on-tertiary-container":"#eb6905","surface-dim":"#d2d9f4","on-primary-fixed-variant":"#3c475a","secondary-fixed-dim":"#b4c5ff","on-primary-fixed":"#111c2d","on-surface":"#131b2e","surface-container-lowest":"#ffffff","surface-container-highest":"#dae2fd","tertiary-container":"#481b00","on-error-container":"#93000a","error":"#ba1a1a","primary-container":"#1e293b","on-tertiary-fixed":"#341100","surface-container-high":"#e2e7ff","primary-fixed":"#d8e3fb","surface-bright":"#faf8ff","on-primary-container":"#8590a6","surface-container":"#eaedff","on-surface-variant":"#45474c","tertiary-fixed":"#ffdbca","on-tertiary":"#ffffff","on-secondary-container":"#fefcff","tertiary":"#280c00","surface-tint":"#545f73","secondary-container":"#316bf3","surface":"#faf8ff","error-container":"#ffdad6","on-primary":"#ffffff","outline-variant":"#c5c6cd","inverse-primary":"#bcc7de","background":"#faf8ff","tertiary-fixed-dim":"#ffb690","on-tertiary-fixed-variant":"#783200","secondary-fixed":"#dbe1ff","on-secondary":"#ffffff","primary":"#091426","inverse-surface":"#283044","on-secondary-fixed":"#00174b","on-secondary-fixed-variant":"#003ea8","surface-variant":"#dae2fd","primary-fixed-dim":"#bcc7de"},borderRadius:{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},spacing:{"space-xl":"2rem","margin":"2rem","margin-mobile":"1rem","gutter-lg":"2rem","gutter":"1.5rem","space-sm":"0.5rem","gutter-sm":"1rem","space-md":"1rem","space-lg":"1.5rem","space-2xl":"3rem","space-xs":"0.25rem","margin-tablet":"1.5rem"},fontFamily:{"label-lg":["Inter"],"headline-md":["Plus Jakarta Sans"],"display-lg-mobile":["Plus Jakarta Sans"],"headline-xl":["Plus Jakarta Sans"],"code-sm":["Inter"],"body-md":["Inter"],"body-sm":["Inter"],"display-lg":["Plus Jakarta Sans"],"headline-sm":["Plus Jakarta Sans"],"body-lg":["Inter"],"headline-xl-mobile":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"label-sm":["Inter"],"label-md":["Inter"]},fontSize:{"label-lg":["14px",{lineHeight:"20px",letterSpacing:"0.01em",fontWeight:"600"}],"headline-md":["22px",{lineHeight:"28px",letterSpacing:"-0.01em",fontWeight:"600"}],"display-lg-mobile":["36px",{lineHeight:"44px",letterSpacing:"-0.02em",fontWeight:"700"}],"headline-xl":["36px",{lineHeight:"44px",letterSpacing:"-0.02em",fontWeight:"700"}],"code-sm":["13px",{lineHeight:"18px",fontWeight:"500"}],"body-md":["16px",{lineHeight:"24px",fontWeight:"400"}],"body-sm":["14px",{lineHeight:"20px",fontWeight:"400"}],"display-lg":["48px",{lineHeight:"56px",letterSpacing:"-0.025em",fontWeight:"700"}],"headline-sm":["18px",{lineHeight:"24px",letterSpacing:"-0.005em",fontWeight:"600"}],"body-lg":["18px",{lineHeight:"28px",fontWeight:"400"}],"headline-xl-mobile":["28px",{lineHeight:"36px",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-lg":["28px",{lineHeight:"36px",letterSpacing:"-0.015em",fontWeight:"600"}],"label-sm":["11px",{lineHeight:"14px",letterSpacing:"0.03em",fontWeight:"500"}],"label-md":["12px",{lineHeight:"16px",letterSpacing:"0.02em",fontWeight:"600"}]}}}}</script></head><body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col"><header class="fixed top-0 left-0 right-0 w-full z-50 bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-lg shrink-0"><a class="flex items-center gap-space-sm group" data-path="trang-chu" href="#"><div class="w-10 h-10 rounded-lg bg-primary flex items-center justify-center text-on-primary shadow-sm group-hover:bg-secondary transition-colors"><span class="material-symbols-outlined text-[24px]">school</span></div><div class="flex flex-col"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-primary tracking-tight">EduAI LMS</span><span class="px-space-xs py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm uppercase tracking-wider">K64 CNTT</span></div><span class="font-label-sm text-label-sm text-on-surface-variant hidden sm:inline-block">Đồ Án Tốt Nghiệp 2025</span></div></a></div><div class="hidden xl:flex flex-1 max-w-md mx-space-sm"><div class="relative w-full flex items-center"><span class="material-symbols-outlined absolute left-3 text-outline text-[20px] pointer-events-none">search</span><input class="w-full h-10 pl-10 pr-4 rounded-full bg-surface-container-low text-on-surface font-body-sm text-body-sm placeholder:text-outline focus:outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-secondary/20 transition-all" placeholder="Tìm kiếm khóa học, tài liệu, bài giảng AI..." type="text"/></div></div><nav class="hidden lg:flex items-center gap-space-xs" data-active-classes="bg-surface-container-high text-secondary font-bold rounded-lg"><a class="px-space-sm py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors flex items-center gap-1" data-path="kham-pha-khoa-hoc" href="#">Khám phá khóa học<span class="material-symbols-outlined text-[18px]">expand_more</span></a><a class="px-space-sm py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="lo-trinh-hoc-tap-ai" href="#">Lộ trình học tập AI</a><a class="px-space-sm py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="upload-va-tom-tat-tai-lieu" href="#">Upload &amp; Tóm tắt tài liệu</a><a class="px-space-sm py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="luyen-tap-quiz" href="#">Luyện tập Quiz</a><a class="px-space-sm py-2 rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="khong-gian-hoc-tap-cua-toi" href="#">Không gian học tập của tôi</a></nav><div class="flex items-center gap-space-sm shrink-0"><a class="hidden sm:inline-flex items-center gap-1.5 px-space-md py-2 rounded-full bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-secondary hover:text-on-secondary transition-colors shadow-sm" data-path="hoi-ai-copilot" href="#"><span class="material-symbols-outlined text-secondary-fixed text-[18px]">auto_awesome</span><span>Hỏi AI Copilot</span></a><div class="flex items-center gap-1 px-space-sm py-1.5 rounded-full bg-surface-container-high text-on-tertiary-container font-label-md text-label-md" title="Chuỗi học liên tục"><span class="material-symbols-outlined text-on-tertiary-container text-[18px]">local_fire_department</span><span class="font-bold">12</span><span class="hidden md:inline">Ngày</span></div><button aria-label="Khóa học đã lưu" class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-[20px]">bookmark</span></button><button aria-label="Thông báo" class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors relative" type="button"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span></button><div class="flex items-center gap-space-xs pl-space-xs border-l border-outline-variant/30"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="hidden 2xl:flex flex-col text-left"><span class="font-label-md text-label-md text-on-surface leading-tight font-semibold">Minh Quân</span><span class="font-label-sm text-label-sm text-on-surface-variant">K64 CNTT</span></div></div></div></div></header><main class="w-full pt-20 bg-background flex-1"><div class="flex flex-col w-full">
+<!-- Interactive Toast Notification container (AI dynamic update trigger) -->
+<div class="fixed bottom-6 right-6 z-50 transform translate-y-32 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-space-sm px-space-md py-3 rounded-xl bg-primary-container text-on-primary shadow-xl" id="ai-recalc-toast">
+<span class="material-symbols-outlined text-secondary-container animate-spin text-[22px]">sync</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm font-bold text-on-primary">AI Copilot đang phân tích</span>
+<span class="font-body-sm text-xs text-on-primary-container">Đã đồng bộ kết quả test và tái phân bổ 6 tuần học...</span>
+</div>
+</div>
+<div class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-space-lg">
+<!-- Breadcrumb Bar -->
+<nav aria-label="Breadcrumb" class="flex items-center gap-space-xs text-on-surface-variant font-label-md text-label-md mb-space-lg">
+<a class="hover:text-secondary transition-colors flex items-center gap-1" href="#">
+<span class="material-symbols-outlined text-[18px]">home</span>
+        Trang chủ
+      </a>
+<span class="material-symbols-outlined text-[16px] text-outline-variant">chevron_right</span>
+<a class="hover:text-secondary transition-colors" href="#">Lộ trình học tập AI</a>
+<span class="material-symbols-outlined text-[16px] text-outline-variant">chevron_right</span>
+<span class="text-on-surface font-semibold">Lộ trình cá nhân hóa môn học</span>
+</nav>
+<!-- Hero Banner Card -->
+<section class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-container to-secondary/30 text-on-primary p-space-lg sm:p-space-xl lg:p-space-2xl shadow-xl">
+<!-- Ambient Decorative background shapes -->
+<div class="absolute -top-24 -right-24 w-96 h-96 bg-secondary/20 rounded-full blur-3xl pointer-events-none"></div>
+<div class="absolute -bottom-20 left-1/3 w-80 h-80 bg-on-tertiary-container/10 rounded-full blur-2xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-space-xl">
+<div class="max-w-3xl flex flex-col gap-space-sm">
+<div class="inline-flex items-center gap-space-xs px-3 py-1 rounded-full bg-surface-container-lowest/10 backdrop-blur-md border-0 text-on-secondary-fixed font-label-sm text-label-sm uppercase tracking-wider w-fit">
+<span class="material-symbols-outlined text-[16px] text-secondary-fixed">auto_awesome</span>
+            AI ADAPTIVE LEARNING ROADMAP • PHIÊN BẢN HỌC THUẬT K64
+          </div>
+<h1 class="font-headline-xl text-headline-xl text-on-primary tracking-tight">
+            Lộ Trình Học Tập Cá Nhân Hóa Do AI Thiết Kế Riêng Cho Bạn
+          </h1>
+<p class="font-body-md text-body-md text-primary-fixed-dim leading-relaxed">
+            Mô hình phân tích tự động dựa trên kết quả bài kiểm tra và mục tiêu học phần. Giảm tải 40% lý thuyết thừa, tập trung vào trọng tâm kiến thức và bài tập thực hành ứng dụng cao.
+          </p>
+<div class="flex flex-wrap items-center gap-space-sm pt-space-xs">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface-container-lowest/15 text-on-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[18px] text-secondary-fixed">verified_user</span>
+              Chuẩn đầu ra Kỹ sư CNTT
+            </span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface-container-lowest/15 text-on-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[18px] text-secondary-fixed">model_training</span>
+              Thuật toán Bayesian Knowledge Tracing
+            </span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface-container-lowest/15 text-on-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[18px] text-secondary-fixed">bolt</span>
+              Cập nhật tức thời theo bài nộp
+            </span>
+</div>
+</div>
+<!-- Metric Chips Top-Right -->
+<div class="flex flex-col sm:flex-row lg:flex-col gap-space-md w-full lg:w-auto shrink-0">
+<!-- Streak Chip -->
+<div class="flex items-center gap-space-md p-space-md rounded-xl bg-surface-container-lowest/10 backdrop-blur-lg shadow-md">
+<div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-on-tertiary-container to-tertiary-fixed-dim flex items-center justify-center text-on-tertiary shrink-0 shadow-lg">
+<span class="material-symbols-outlined text-[28px]">local_fire_department</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-baseline gap-1">
+<span class="font-headline-md text-headline-md text-on-primary font-bold">12</span>
+<span class="font-label-lg text-label-lg text-secondary-fixed">Ngày liên tục</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary-fixed-dim flex items-center gap-1 font-semibold">
+<span class="material-symbols-outlined text-[14px]">trending_up</span>
+                +18% tốc độ hoàn thành bài
+              </span>
+</div>
+</div>
+<!-- Progress Chip -->
+<div class="flex items-center gap-space-md p-space-md rounded-xl bg-surface-container-lowest/10 backdrop-blur-lg shadow-md">
+<div class="relative w-12 h-12 flex items-center justify-center shrink-0">
+<svg class="w-12 h-12 transform -rotate-90" viewbox="0 0 48 48">
+<circle cx="24" cy="24" fill="none" r="20" stroke="rgba(255,255,255,0.2)" stroke-width="4"></circle>
+<circle cx="24" cy="24" fill="none" r="20" stroke="#316bf3" stroke-dasharray="125.6" stroke-dashoffset="40.2" stroke-linecap="round" stroke-width="4.5"></circle>
+</svg>
+<span class="absolute font-headline-sm text-xs font-bold text-on-primary">68%</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-primary font-bold">Mục tiêu học phần</span>
+<span class="font-body-sm text-xs text-primary-fixed-dim">Hoàn tất 17/25 bài học yêu cầu</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 1: Thanh cấu hình lộ trình thông minh (Interactive Filter Toolbar) -->
+<section class="mt-space-xl bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm">
+<div class="flex items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[24px]">tune</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Cấu hình điều chỉnh lộ trình thông minh</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container-high px-2.5 py-1 rounded-full">
+          Chuẩn hóa theo tín chỉ K64
+        </span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md items-end">
+<!-- Selector 1: Course -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm font-semibold text-on-surface-variant uppercase tracking-wider">
+            Môn học mục tiêu
+          </label>
+<div class="relative">
+<select class="w-full h-11 pl-3 pr-9 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-secondary/20 appearance-none cursor-pointer">
+<option selected="">Cơ sở dữ liệu &amp; Tối ưu hóa truy vấn SQL</option>
+<option>Cấu trúc Dữ liệu &amp; Giải thuật Nâng cao</option>
+<option>Học máy ứng dụng &amp; Thị giác máy tính</option>
+<option>Kiến trúc Vi dịch vụ &amp; Cloud Native</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-3 text-outline pointer-events-none text-[20px]">arrow_drop_down</span>
+</div>
+</div>
+<!-- Selector 2: Available time -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm font-semibold text-on-surface-variant uppercase tracking-wider">
+            Thời gian học khả dụng
+          </label>
+<div class="relative">
+<select class="w-full h-11 pl-3 pr-9 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-secondary/20 appearance-none cursor-pointer" id="time-budget-select">
+<option value="1.5">1.5 giờ / ngày (Khoảng 10.5 giờ / tuần)</option>
+<option value="1.0">1.0 giờ / ngày (7 giờ / tuần - Vừa sức)</option>
+<option value="2.5">2.5 giờ / ngày (17.5 giờ / tuần - Tăng tốc)</option>
+<option value="weekend">Chỉ học cuối tuần (8 giờ Thứ 7 &amp; CN)</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-3 text-outline pointer-events-none text-[20px]">schedule</span>
+</div>
+</div>
+<!-- Selector 3: Duration / Goal -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-label-sm font-semibold text-on-surface-variant uppercase tracking-wider">
+              Thời lượng &amp; Cường độ
+            </label>
+<span class="font-label-sm text-xs text-secondary font-bold" id="duration-badge">6 Tuần</span>
+</div>
+<div class="relative">
+<select class="w-full h-11 pl-3 pr-9 rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm focus:outline-none focus:ring-2 focus:ring-secondary/20 appearance-none cursor-pointer" id="pace-select">
+<option selected="" value="6">6 tuần - Chuyên sâu &amp; Dự án mẫu</option>
+<option value="4">4 tuần - Tinh gọn cấp tốc</option>
+<option value="8">8 tuần - Thư thả &amp; Ôn luyện kỹ</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-3 text-outline pointer-events-none text-[20px]">calendar_month</span>
+</div>
+</div>
+<!-- Baseline level display & Trigger button -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm font-semibold text-on-surface-variant uppercase tracking-wider">
+            Xuất phát điểm (Pre-test)
+          </label>
+<div class="flex items-center justify-between h-11 px-3 rounded-lg bg-surface-container text-on-surface">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[18px]">verified</span>
+<span class="font-label-sm text-xs truncate">Đã có căn bản (78/100)</span>
+</div>
+<a class="font-label-sm text-xs text-secondary hover:underline shrink-0 font-semibold" href="#">Test lại</a>
+</div>
+</div>
+</div>
+<div class="mt-space-md pt-space-md flex flex-col sm:flex-row items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-xs">
+<span class="material-symbols-outlined text-secondary text-[16px]">info</span>
+          Lộ trình được mô phỏng theo dữ liệu học tập thực tế và tự điều chỉnh sau mỗi bài kiểm tra Quiz.
+        </div>
+<button class="w-full sm:w-auto px-space-lg py-2.5 rounded-xl bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary font-label-lg text-label-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-space-xs" id="recalculate-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">auto_awesome</span>
+<span>Yêu cầu AI tái cấu trúc lộ trình tối ưu</span>
+</button>
+</div>
+</section>
+<!-- Section 2: Main Grid Layout (8 cols Timeline + 4 cols Widgets) -->
+<div class="mt-space-xl grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
+<!-- Main Column: 8 cols Timeline -->
+<main class="lg:col-span-8 flex flex-col gap-space-xl min-w-0">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<h2 class="font-headline-lg text-headline-lg text-on-surface">Kế hoạch triển khai theo tuần</h2>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Tổng cộng 3 Giai đoạn cốt lõi • Đã tối ưu 18 giờ học tự định hướng</span>
+</div>
+<div class="hidden sm:flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-high text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">expand_all</span>
+              Mở rộng tất cả
+            </button>
+</div>
+</div>
+<!-- ================= Giai đoạn 1 ================= -->
+<article class="bg-surface-container-lowest rounded-2xl p-space-lg sm:p-space-xl shadow-sm relative overflow-hidden">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm mb-space-lg">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center font-headline-sm text-headline-sm font-bold">
+                1
+              </div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm uppercase font-bold">
+                    Tuần 1 - Tuần 2
+                  </span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-secondary font-label-sm text-label-sm font-semibold flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+                    Đang diễn ra (85%)
+                  </span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-1">
+                  Nền tảng SQL &amp; Tư duy Dữ liệu Quan hệ
+                </h3>
+</div>
+</div>
+<!-- Stage Progress -->
+<div class="flex items-center gap-3">
+<div class="w-32 bg-surface-container-high h-2.5 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full transition-all duration-500" style="width: 85%;"></div>
+</div>
+<span class="font-headline-sm text-sm text-secondary font-bold">85%</span>
+</div>
+</div>
+<!-- Task Timeline within Stage 1 -->
+<div class="flex flex-col gap-space-md">
+<!-- Task 1: Completed -->
+<div class="group p-space-md rounded-xl bg-surface-container-low transition-all hover:bg-surface-container flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-headline-sm text-headline-sm text-on-surface">Truy vấn cơ bản: SELECT, WHERE, GROUP BY &amp; HAVING</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-xs font-semibold">Đã hoàn thành 12/10</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+                    Nắm chắc thứ tự thực thi câu lệnh SQL (FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY).
+                  </p>
+</div>
+</div>
+<div class="flex items-center gap-space-md self-end md:self-center shrink-0">
+<div class="flex flex-col items-end">
+<span class="font-label-md text-label-md text-secondary font-bold">Điểm đạt: 98/100</span>
+<span class="font-label-sm text-xs text-on-surface-variant">Làm bài trong 22 phút</span>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container-highest hover:bg-secondary-fixed text-on-surface flex items-center justify-center transition-colors" title="Xem lại bài làm">
+<span class="material-symbols-outlined text-[18px]">history_edu</span>
+</button>
+</div>
+</div>
+<!-- Task 2: Current in-progress -->
+<div class="relative p-space-md sm:p-space-lg rounded-xl bg-surface-container-lowest shadow-md ring-2 ring-secondary/30 flex flex-col gap-space-md">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+<span class="material-symbols-outlined text-[20px]">play_arrow</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Kỹ thuật JOIN tables &amp; Subquery phức tạp</span>
+<span class="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-xs font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">timer</span>
+                        Hạn: Hôm nay 23:59
+                      </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+                      Thực hành kết nối dữ liệu đa bảng: INNER JOIN, LEFT OUTER, FULL JOIN kết hợp Correlated Subquery tối ưu hóa chỉ mục.
+                    </p>
+</div>
+</div>
+<div class="shrink-0 flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm px-2.5 py-1 rounded bg-secondary-fixed text-on-secondary-fixed-variant font-semibold">
+                    Trọng tâm tuần
+                  </span>
+</div>
+</div>
+<!-- AI Code suggestion preview inside current task -->
+<div class="p-space-md rounded-lg bg-surface-container flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface font-semibold">
+<span class="material-symbols-outlined text-secondary text-[18px]">terminal</span>
+                    Gợi ý tối ưu từ AI Copilot (Chống nghẽn Cartesian Product)
+                  </div>
+<span class="font-code-sm text-xs text-on-surface-variant">sql_executor_v2.py</span>
+</div>
+<div class="p-3 rounded bg-primary text-secondary-fixed font-mono text-xs overflow-x-auto">
+<code><span class="text-tertiary-fixed-dim">-- Tối ưu: Dùng EXISTS thay vì IN cho subquery lớn</span><br/>
+<span class="text-secondary-fixed">SELECT</span> u.user_id, u.full_name<br/>
+<span class="text-secondary-fixed">FROM</span> users u <br/>
+<span class="text-secondary-fixed">WHERE EXISTS</span> (<span class="text-secondary-fixed">SELECT</span> 1 <span class="text-secondary-fixed">FROM</span> enrollments e <span class="text-secondary-fixed">WHERE</span> e.user_id = u.user_id);</code>
+</div>
+</div>
+<!-- Task Action triggers -->
+<div class="flex flex-wrap items-center justify-between gap-space-sm pt-space-xs">
+<div class="flex items-center gap-space-sm text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">hourglass_bottom</span>
+                    Ước tính còn: 35 phút
+                  </span>
+<span>•</span>
+<span>4/6 bài tập thực hành hoàn tất</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="px-space-md py-2 rounded-lg bg-surface-container-high hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[18px]">lightbulb</span>
+                    Gợi ý code từ AI Assistant
+                  </button>
+<a class="px-space-lg py-2 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary font-label-md text-label-md shadow-sm transition-all flex items-center gap-1.5" href="#">
+<span>Tiếp tục học ngay</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</a>
+</div>
+</div>
+</div>
+<!-- Task 3: Upcoming Quiz -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-md opacity-90 hover:opacity-100 transition-opacity">
+<div class="flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]">quiz</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-headline-sm text-headline-sm text-on-surface">Đánh giá chuẩn đầu ra: Quiz AI Thích Ứng</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-xs">Sắp tới • 45 phút</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+                    Bộ 20 câu hỏi tình huống từ giáo trình K64, thuật toán tự động tăng độ khó nếu bạn trả lời đúng liên tiếp.
+                  </p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm shrink-0 self-end md:self-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Yêu cầu &gt;= 8.0 để mở Giai đoạn 2</span>
+<button class="px-space-md py-1.5 rounded-lg bg-surface-container-highest text-on-surface font-label-md text-label-md cursor-not-allowed opacity-60" disabled="">
+                  Chưa mở
+                </button>
+</div>
+</div>
+</div>
+</article>
+<!-- ================= Giai đoạn 2 ================= -->
+<article class="bg-surface-container-lowest rounded-2xl p-space-lg sm:p-space-xl shadow-sm relative overflow-hidden">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center font-headline-sm text-headline-sm font-bold">
+                2
+              </div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm uppercase font-bold">
+                    Tuần 3 - Tuần 4
+                  </span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+                    Khóa • Mở sau khi đạt 8.0 Quiz tuần 2
+                  </span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-1">
+                  Phân Tích Số Liệu Với Python &amp; Thư Viện Pandas
+                </h3>
+</div>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant">Dự kiến bắt đầu: 18/10</span>
+</div>
+<!-- AI Adaptive Exemption Callout -->
+<div class="mb-space-lg p-space-md rounded-xl bg-secondary-fixed/50 text-on-secondary-fixed-variant flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[22px] shrink-0 mt-0.5">offline_bolt</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm font-bold">Cá nhân hóa bởi EduAI: Miễn trừ kiến thức trùng lặp</span>
+<p class="font-body-sm text-xs text-on-surface-variant mt-0.5">
+                Nhờ điểm số kiểm tra đầu vào xuất sắc (78/100), AI đã tự động miễn trừ 2 bài lý thuyết căn bản: <em>"Cú pháp cơ bản Python"</em> và <em>"Biến &amp; Kiểu dữ liệu"</em>. Tiết kiệm 4.5 giờ học không cần thiết!
+              </p>
+</div>
+</div>
+<!-- Task List in Phase 2 -->
+<div class="flex flex-col gap-space-sm">
+<div class="p-space-md rounded-xl bg-surface-container-low/70 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px]">lock_outline</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-surface">Làm sạch &amp; Xử lý dữ liệu ngoại lai với Pandas (Outlier Treatment)</span>
+<span class="font-body-sm text-xs text-on-surface-variant">Phát hiện dữ liệu null, chuẩn hóa DataFrame, IQR Method &amp; Z-score</span>
+</div>
+</div>
+<span class="font-label-sm text-xs px-2 py-1 rounded bg-surface-container-highest text-on-surface-variant">Lab thực hành</span>
+</div>
+<div class="p-space-md rounded-xl bg-surface-container-low/70 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px]">lock_outline</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-surface">Biến đổi chuỗi thời gian &amp; Phép toán Pivot Table</span>
+<span class="font-body-sm text-xs text-on-surface-variant">Resampling dữ liệu theo quý, tính Moving Average, phân tích cohort người dùng</span>
+</div>
+</div>
+<span class="font-label-sm text-xs px-2 py-1 rounded bg-surface-container-highest text-on-surface-variant">Case Study</span>
+</div>
+<div class="p-space-md rounded-xl bg-surface-container-low/70 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px]">lock_outline</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-surface">Mini-Project: Phân tích giỏ hàng E-commerce (100,000 giao dịch)</span>
+<span class="font-body-sm text-xs text-on-surface-variant">Bài tập lớn giữa kỳ với bộ dữ liệu thương mại điện tử thực tế</span>
+</div>
+</div>
+<span class="font-label-sm text-xs px-2 py-1 rounded bg-secondary-fixed text-on-secondary-fixed-variant font-bold">Chấm điểm bởi AI</span>
+</div>
+</div>
+</article>
+<!-- ================= Giai đoạn 3 ================= -->
+<article class="bg-surface-container-lowest rounded-2xl p-space-lg sm:p-space-xl shadow-sm relative overflow-hidden">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center font-headline-sm text-headline-sm font-bold">
+                3
+              </div>
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm uppercase font-bold">
+                    Tuần 5 - Tuần 6
+                  </span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+                    Khóa • Giai đoạn tốt nghiệp
+                  </span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface mt-1">
+                  Trực Quan Hóa PowerBI &amp; Báo Cáo Thực Chiến (Capstone Project)
+                </h3>
+</div>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant">Dự kiến bắt đầu: 01/11</span>
+</div>
+<div class="flex flex-col gap-space-sm">
+<div class="p-space-md rounded-xl bg-surface-container-low/70 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px]">lock_outline</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-surface">Xây dựng Data Modeling chuẩn Star Schema và Snowflake</span>
+<span class="font-body-sm text-xs text-on-surface-variant">Thiết kế bảng Fact, bảng Dimension, tạo quan hệ cardinality 1-nhiều</span>
+</div>
+</div>
+<span class="font-label-sm text-xs px-2 py-1 rounded bg-surface-container-highest text-on-surface-variant">Lý thuyết thực hành</span>
+</div>
+<div class="p-space-md rounded-xl bg-surface-container-low/70 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px]">lock_outline</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-surface">Viết hàm DAX đo lường tăng trưởng doanh thu &amp; Churn Rate</span>
+<span class="font-body-sm text-xs text-on-surface-variant">Sử dụng CALCULATE, FILTER, ALLSELECTED và Time Intelligence functions</span>
+</div>
+</div>
+<span class="font-label-sm text-xs px-2 py-1 rounded bg-surface-container-highest text-on-surface-variant">Phân tích nâng cao</span>
+</div>
+<div class="p-space-md rounded-xl bg-surface-container-low/70 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px]">workspace_premium</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-sm text-on-surface font-semibold text-secondary">Capstone: Bảo vệ đồ án phân tích dữ liệu trước Hội đồng AI</span>
+<span class="font-body-sm text-xs text-on-surface-variant">Nộp Dashboard hoàn chỉnh, trình bày báo cáo Insight và phản biện câu hỏi tự động</span>
+</div>
+</div>
+<span class="font-label-sm text-xs px-2.5 py-1 rounded bg-secondary text-on-secondary font-bold">100 Tín chỉ</span>
+</div>
+</div>
+</article>
+</main>
+<!-- Sidebar Column: 4 cols Widgets -->
+<aside class="lg:col-span-4 flex flex-col gap-space-lg min-w-0">
+<!-- Widget 1: Completion Prediction Card -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">analytics</span>
+              Dự Báo AI
+            </span>
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-xs font-semibold">
+              EduAI Certified
+            </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">
+            Dự Báo Hoàn Thành Mục Tiêu Môn Học
+          </h3>
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-space-sm">
+<div class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface-variant">Ngày hoàn thành dự kiến:</span>
+<span class="font-bold text-on-surface">15/01/2026</span>
+</div>
+<div class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface-variant">Tiến độ hiện tại:</span>
+<span class="font-bold text-secondary">68% hoàn tất</span>
+</div>
+<div class="flex items-center justify-between text-body-sm">
+<span class="text-on-surface-variant">Xác suất đạt loại Giỏi (A):</span>
+<span class="font-bold text-on-tertiary-container flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+                92.4%
+              </span>
+</div>
+</div>
+<p class="font-body-sm text-xs text-on-surface-variant leading-relaxed">
+            Dựa trên nhịp học 1.5 giờ/ngày và tần suất giải bài tập SQL không mắc lỗi logic trong 7 ngày gần nhất.
+          </p>
+<button class="w-full py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors flex items-center justify-center gap-1.5">
+<span>Xem chi tiết khung mục tiêu học tập</span>
+<span class="material-symbols-outlined text-[16px]">arrow_outward</span>
+</button>
+</div>
+<!-- Widget 2: Topic Mastery Card -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Nắm Vững Theo Chủ Đề</h3>
+<span class="font-label-sm text-xs text-on-surface-variant">Cập nhật 10 phút trước</span>
+</div>
+<div class="flex flex-col gap-space-md">
+<!-- Skill 1 -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center text-body-sm">
+<span class="text-on-surface font-medium">SQL &amp; Cơ sở dữ liệu quan hệ</span>
+<span class="font-bold text-secondary">88%</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full bg-secondary rounded-full" style="width: 88%;"></div>
+</div>
+</div>
+<!-- Skill 2 -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center text-body-sm">
+<span class="text-on-surface font-medium">Tư duy logic &amp; Phân tích số liệu</span>
+<span class="font-bold text-secondary">75%</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full bg-secondary rounded-full" style="width: 75%;"></div>
+</div>
+</div>
+<!-- Skill 3 -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center text-body-sm">
+<span class="text-on-surface font-medium">Xử lý dữ liệu với Python</span>
+<span class="font-bold text-on-secondary-container bg-secondary-container px-1.5 rounded text-xs">65%</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full bg-secondary-container rounded-full" style="width: 65%;"></div>
+</div>
+</div>
+<!-- Skill 4 -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between items-center text-body-sm">
+<span class="text-on-surface font-medium">Trực quan hóa dữ liệu</span>
+<span class="font-bold text-outline">40%</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full bg-outline rounded-full" style="width: 40%;"></div>
+</div>
+</div>
+</div>
+<div class="p-3 rounded-lg bg-surface-container flex items-center gap-space-xs text-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-secondary text-[18px]">psychology</span>
+<span>Chủ đề <strong>Trực quan hóa</strong> sẽ được bù đắp thêm 3 bài tập thực hành ở Giai đoạn 3.</span>
+</div>
+</div>
+<!-- Widget 3: Weekly Study Habits (Bar Chart SVG) -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Thói Quen Học Tập Tuần Này</h3>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-xs font-semibold">
+              Tuần 42
+            </span>
+</div>
+<div class="flex items-baseline justify-between">
+<div class="flex items-baseline gap-1">
+<span class="font-headline-lg text-headline-lg font-bold text-secondary">9.1</span>
+<span class="font-body-sm text-on-surface-variant">/ 10.5 giờ mục tiêu</span>
+</div>
+<span class="font-label-sm text-xs font-bold text-on-tertiary-container bg-surface-container-high px-2 py-0.5 rounded">
+              Đạt 86%
+            </span>
+</div>
+<!-- Inline Bar Chart SVG (Under 2KB, dynamic styling) -->
+<div class="w-full pt-2">
+<svg class="w-full h-32" fill="none" viewbox="0 0 280 110" xmlns="http://www.w3.org/2000/svg">
+<!-- Grid lines -->
+<line stroke="#dae2fd" stroke-dasharray="3 3" x1="0" x2="280" y1="20" y2="20"></line>
+<line stroke="#dae2fd" stroke-dasharray="3 3" x1="0" x2="280" y1="50" y2="50"></line>
+<line stroke="#dae2fd" stroke-dasharray="3 3" x1="0" x2="280" y1="80" y2="80"></line>
+<!-- T2 (1.2h) -->
+<rect fill="#dbe1ff" height="38" rx="4" width="22" x="10" y="42"></rect>
+<text fill="#75777d" font-family="Inter" font-size="11" text-anchor="middle" x="21" y="98">T2</text>
+<!-- T3 (1.8h) -->
+<rect fill="#316bf3" height="58" rx="4" width="22" x="50" y="22"></rect>
+<text fill="#75777d" font-family="Inter" font-size="11" text-anchor="middle" x="61" y="98">T3</text>
+<!-- T4 (1.5h) -->
+<rect fill="#316bf3" height="48" rx="4" width="22" x="90" y="32"></rect>
+<text fill="#75777d" font-family="Inter" font-size="11" text-anchor="middle" x="101" y="98">T4</text>
+<!-- T5 (0.8h) -->
+<rect fill="#dbe1ff" height="26" rx="4" width="22" x="130" y="54"></rect>
+<text fill="#75777d" font-family="Inter" font-size="11" text-anchor="middle" x="141" y="98">T5</text>
+<!-- T6 (2.2h) - Peak -->
+<rect fill="#0051d5" height="70" rx="4" width="22" x="170" y="10"></rect>
+<text fill="#131b2e" font-family="Inter" font-size="11" font-weight="bold" text-anchor="middle" x="181" y="98">T6</text>
+<!-- T7 (1.6h - Today) -->
+<rect fill="#eb6905" height="50" rx="4" width="22" x="210" y="30"></rect>
+<text fill="#eb6905" font-family="Inter" font-size="11" font-weight="bold" text-anchor="middle" x="221" y="98">T7*</text>
+<!-- CN (Planned 1.0h) -->
+<rect fill="#eaedff" height="15" rx="4" width="22" x="250" y="65"></rect>
+<text fill="#75777d" font-family="Inter" font-size="11" text-anchor="middle" x="261" y="98">CN</text>
+</svg>
+</div>
+<div class="flex items-center justify-between text-xs text-on-surface-variant border-t border-surface-container pt-2">
+<span class="flex items-center gap-1">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span> Đã hoàn thành
+            </span>
+<span class="flex items-center gap-1">
+<span class="w-2.5 h-2.5 rounded-full bg-on-tertiary-container"></span> Hôm nay
+            </span>
+<span class="flex items-center gap-1">
+<span class="w-2.5 h-2.5 rounded-full bg-surface-container-high"></span> Dự kiến
+            </span>
+</div>
+</div>
+<!-- Widget 4: Course Advisor Mentor -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-bold">
+              Giảng Viên Cố Vấn Học Phần
+            </span>
+<span class="w-2.5 h-2.5 rounded-full bg-secondary" title="Đang trực tuyến"></span>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="relative w-14 h-14 rounded-full overflow-hidden shrink-0 shadow-md">
+<img class="w-full h-full object-cover" data-alt="Chân dung nữ tiến sĩ giảng viên công nghệ thông tin trẻ trung đeo kính mắt hiện đại, nụ cười thân thiện trong văn phòng đại học công nghệ chuyên nghiệp, ánh sáng dịu, bảng phấn có công thức SQL phía sau" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDiZrPYpx3PErQjysM6Z6pK7myf8H1Y9PMqrhzogAPZBj1dD7d_8nurYzJLXOgSDJWXaE3DynRcyshOdAsU3B7evySqvJFwB7By_SZCAzaHKnchrD59ypdwjqAfwyJtyxWIlkKf7fOZFuaUd6qY9bLQ5X6K6NkZAa5PizgNWS5syC4U-W6d8-zr1t8kelV5vCgFgFrZwCRggJplp2KJlax_JLlyzoXJilbECF3kKC0"/>
+</div>
+<div class="flex flex-col">
+<h4 class="font-headline-sm text-headline-sm text-on-surface leading-tight">TS. Nguyễn Hồng Ánh</h4>
+<span class="font-label-sm text-xs text-secondary font-semibold">Lead Giảng viên • Bộ môn Hệ thống Thông tin</span>
+<span class="font-body-sm text-xs text-on-surface-variant mt-0.5">Khoa Công nghệ Thông tin</span>
+</div>
+</div>
+<div class="p-space-sm rounded-xl bg-surface-container text-xs text-on-surface-variant flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">forum</span>
+<span>Khung giờ giải đáp đồ án trực tuyến: 14:00 - 16:30 Thứ Ba &amp; Thứ Năm</span>
+</div>
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<button class="py-2 px-3 rounded-lg bg-surface-container-high hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors flex items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[18px]">calendar_today</span>
+<span>Đặt lịch hẹn</span>
+</button>
+<button class="py-2 px-3 rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary font-label-md text-label-md transition-colors flex items-center justify-center gap-1 shadow-sm">
+<span class="material-symbols-outlined text-[18px]">chat</span>
+<span>Nhắn tin</span>
+</button>
+</div>
+</div>
+</aside>
+</div>
+<!-- Supplementary Bottom Bar: AI Continuous Learning Assurance -->
+<section class="mt-space-2xl mb-space-lg rounded-2xl bg-gradient-to-r from-surface-container-high via-surface-container to-surface-container-low p-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-12 h-12 rounded-xl bg-surface-container-lowest text-secondary flex items-center justify-center shadow-sm shrink-0">
+<span class="material-symbols-outlined text-[26px]">school</span>
+</div>
+<div class="flex flex-col">
+<h4 class="font-headline-sm text-headline-sm text-on-surface">Đảm bảo tiến độ thực tập tốt nghiệp K64</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Hoàn thành đúng 100% lộ trình cá nhân hóa này trước ngày 15/01/2026 sẽ được tự động chuyển tiếp vào danh sách phỏng vấn trực tiếp tại Trung tâm Đổi mới Sáng tạo AI.</p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<a class="px-space-lg py-2.5 rounded-xl bg-primary text-on-primary hover:bg-secondary transition-colors font-label-md text-label-md shadow-sm" href="#">
+          Tải báo cáo tiến độ PDF
+        </a>
+</div>
+</section>
+</div>
+<!-- Inline Micro-interaction Script for Interactive Toolbar -->
+<script>
+    (function() {
+      const recalcBtn = document.getElementById('recalculate-btn');
+      const toast = document.getElementById('ai-recalc-toast');
+      const paceSelect = document.getElementById('pace-select');
+      const durationBadge = document.getElementById('duration-badge');
+
+      if (paceSelect && durationBadge) {
+        paceSelect.addEventListener('change', function() {
+          durationBadge.textContent = this.value + ' Tuần';
+        });
+      }
+
+      if (recalcBtn && toast) {
+        recalcBtn.addEventListener('click', function() {
+          const originalText = recalcBtn.innerHTML;
+          recalcBtn.disabled = true;
+          recalcBtn.innerHTML = '<span class="material-symbols-outlined animate-spin text-[20px]">sync</span><span>Đang tối ưu lộ trình...</span>';
+          
+          // Show Toast
+          toast.classList.remove('translate-y-32', 'opacity-0', 'pointer-events-none');
+          toast.classList.add('translate-y-0', 'opacity-100');
+
+          setTimeout(function() {
+            recalcBtn.disabled = false;
+            recalcBtn.innerHTML = originalText;
+            
+            setTimeout(function() {
+              toast.classList.add('translate-y-32', 'opacity-0', 'pointer-events-none');
+              toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 2500);
+          }, 1200);
+        });
+      }
+    })();
+  </script>
+</div></main><footer class="w-full bg-surface-container-low mt-auto"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-space-2xl"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl"><div class="flex flex-col gap-space-sm"><div class="flex items-center gap-space-xs"><div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-on-primary"><span class="material-symbols-outlined text-[20px]">school</span></div><span class="font-headline-sm text-headline-sm text-primary font-bold">EduAI LMS</span></div><p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">Nền tảng học tập cá nhân hóa ứng dụng Trí tuệ nhân tạo thế hệ mới. Đồ án tốt nghiệp Kỹ sư Công nghệ Thông tin - Trường Đại học Công nghệ, Đại học Quốc gia.</p><div class="flex items-center gap-space-xs mt-space-sm"><span class="px-space-sm py-1 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold">Khóa K64</span><span class="px-space-sm py-1 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold">Niên khóa 2021-2025</span></div></div><div class="flex flex-col gap-space-sm"><h4 class="font-headline-sm text-headline-sm text-on-surface font-semibold">Danh mục &amp; Công nghệ AI</h4><ul class="flex flex-col gap-space-xs font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-secondary transition-colors" href="#">Lập trình Trí tuệ Nhân tạo &amp; ML</a></li><li><a class="hover:text-secondary transition-colors" href="#">Kiến trúc RAG &amp; Vector Database</a></li><li><a class="hover:text-secondary transition-colors" href="#">Xử lý Ngôn ngữ Tự nhiên (NLP)</a></li><li><a class="hover:text-secondary transition-colors" href="#">ChromaDB &amp; Semantic Search</a></li><li><a class="hover:text-secondary transition-colors" href="#">Mô hình Ngôn ngữ Lớn (LLM)</a></li></ul></div><div class="flex flex-col gap-space-sm"><h4 class="font-headline-sm text-headline-sm text-on-surface font-semibold">Hỗ trợ &amp; Hướng dẫn</h4><ul class="flex flex-col gap-space-xs font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-secondary transition-colors" href="#">Tài liệu Hướng dẫn Học viên</a></li><li><a class="hover:text-secondary transition-colors" href="#">Hướng dẫn Tải lên &amp; Tóm tắt PDF</a></li><li><a class="hover:text-secondary transition-colors" href="#">Cơ chế Tạo đề Quiz Thông minh</a></li><li><a class="hover:text-secondary transition-colors" href="#">Chính sách Học vụ &amp; Đánh giá</a></li><li><a class="hover:text-secondary transition-colors" href="#">Đóng góp Ý kiến Nghiên cứu</a></li></ul></div><div class="flex flex-col gap-space-sm"><h4 class="font-headline-sm text-headline-sm text-on-surface font-semibold">Nghiên cứu &amp; Hướng dẫn</h4><p class="font-body-sm text-body-sm text-on-surface-variant">Sinh viên thực hiện: <span class="font-semibold text-on-surface">Phạm Minh Quân</span><br/>Lớp: <span class="text-on-surface">K64-CNTT</span></p><p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Giảng viên hướng dẫn:<br/><span class="font-semibold text-on-surface">TS. Nguyễn Văn Hướng</span><br/><span class="font-label-sm text-label-sm">Bộ môn Hệ thống Thông tin &amp; AI</span></p></div></div><div class="mt-space-2xl pt-space-lg border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-space-md text-center md:text-left"><p class="font-body-sm text-body-sm text-on-surface-variant">© 2025 EduAI LMS - Nền tảng học tập cá nhân hóa tích hợp Trí tuệ nhân tạo. Đồ án tốt nghiệp Kỹ sư CNTT.</p><div class="flex items-center gap-space-lg font-label-md text-label-md text-on-surface-variant"><a class="hover:text-on-surface transition-colors" href="#">Bảo mật dữ liệu</a><a class="hover:text-on-surface transition-colors" href="#">Điều khoản dịch vụ</a><a class="hover:text-on-surface transition-colors" href="#">Báo cáo Đồ án</a></div></div></div></footer></body></html>
