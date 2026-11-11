@@ -1,0 +1,3 @@
+# Workspace cục bộ của Postman (chỉ chứa cấu hình workspace, không phải mã nguồn)
+/postman/
+/.postman/
