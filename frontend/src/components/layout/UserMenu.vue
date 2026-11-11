@@ -12,7 +12,7 @@ const isOpen = ref(false)
 const rootRef = ref(null)
 
 // Thông tin do server trả về sau khi xác thực (route này chỉ vào được khi đã đăng nhập)
-const displayName = computed(() => authStore.user?.name || 'Sinh viên')
+const displayName = computed(() => authStore.user?.fullName || 'Sinh viên')
 const email = computed(() => authStore.user?.email ?? '')
 
 function onDocumentClick(event) {

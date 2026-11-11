@@ -1,7 +1,7 @@
 /**
- * Lựa chọn "Mục tiêu học tập trọng tâm" khi đăng ký (thiết kế Stitch "Đăng ký tài khoản học viên").
- * Đây là danh mục cấu hình của form, không phải dữ liệu người dùng. Mỗi mục gắn với một chức năng
- * trong phạm vi đồ án; giá trị `value` được gửi lên backend trong `learning_goals`.
+ * Gợi ý "Mục tiêu học tập trọng tâm" (thiết kế Stitch "Đăng ký tài khoản học viên").
+ * HIỆN KHÔNG ĐƯỢC SỬ DỤNG: đã bỏ khỏi form đăng ký vì bảng learning_goals trong ERD yêu cầu
+ * goal/start_date/end_date. Giữ lại để cân nhắc làm gợi ý nhanh ở trang Mục tiêu (Sprint 6).
  */
 export const LEARNING_GOAL_OPTIONS = [
   { value: 'exam_preparation', label: 'Ôn thi & luyện đề trắc nghiệm' },

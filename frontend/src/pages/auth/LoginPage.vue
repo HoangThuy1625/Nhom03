@@ -49,9 +49,15 @@ async function handleSubmit() {
     await router.replace(getSafeRedirect(route.query.redirect) ?? { name: 'dashboard' })
   } catch (error) {
     const apiError = normalizeApiError(error, AUTH_FIELD_MAP)
-    setFieldErrors(apiError.fieldErrors)
-    // Lỗi đã gắn được vào field thì không lặp lại ở thông báo chung
-    formError.value = Object.keys(apiError.fieldErrors).length ? '' : apiError.message
+    const unmatchedMessages = setFieldErrors(apiError.fieldErrors)
+    const hasMatchedFieldErrors =
+      Object.keys(apiError.fieldErrors).length > unmatchedMessages.length
+    // Lỗi đã hiển thị dưới field thì không lặp lại; lỗi không thuộc field nào vẫn phải hiện ra
+    formError.value = unmatchedMessages.length
+      ? unmatchedMessages.join(' ')
+      : hasMatchedFieldErrors
+        ? ''
+        : apiError.message
     focusFirstInvalidField(formRef.value)
   } finally {
     isSubmitting.value = false
