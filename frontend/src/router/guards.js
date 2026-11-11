@@ -10,7 +10,8 @@ export function installAuthGuard(router) {
     if (!to.meta.requiresAuth && !to.meta.guestOnly) return true
 
     const authStore = useAuthStore()
-    await authStore.ensureSession()
+    // Trang cần đăng nhập luôn được server xác nhận phiên (kể cả khi chỉ còn cookie "ghi nhớ đăng nhập")
+    await authStore.ensureSession({ verifyWithServer: Boolean(to.meta.requiresAuth) })
 
     if (to.meta.requiresAuth && !authStore.isAuthenticated) {
       return { name: 'login', query: { redirect: to.fullPath } }

@@ -62,7 +62,9 @@ export function normalizeApiError(error, fieldMap = {}) {
   const kind = kindFromStatus(response.status)
   const fieldErrors = {}
 
-  if (kind === 'validation' && response.data?.errors && typeof response.data.errors === 'object') {
+  // 422 (validation) và 429 (đăng nhập sai quá nhiều lần) đều có thể kèm lỗi theo từng field
+  const hasFieldErrors = kind === 'validation' || kind === 'rate_limited'
+  if (hasFieldErrors && response.data?.errors && typeof response.data.errors === 'object') {
     for (const [apiField, messages] of Object.entries(response.data.errors)) {
       const message = Array.isArray(messages) ? messages[0] : messages
       if (typeof message === 'string') fieldErrors[fieldMap[apiField] ?? apiField] = message

@@ -7,18 +7,15 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import BaseCheckbox from '@/components/base/BaseCheckbox.vue'
 import BaseInput from '@/components/base/BaseInput.vue'
 import BasePasswordInput from '@/components/base/BasePasswordInput.vue'
-import ChipToggleGroup from '@/components/base/ChipToggleGroup.vue'
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import AuthPageShell from '@/components/features/auth/AuthPageShell.vue'
 import { focusFirstInvalidField, useFormValidation } from '@/composables/useFormValidation'
-import { LEARNING_GOAL_OPTIONS } from '@/config/learningGoals'
 import { normalizeApiError } from '@/services/apiError'
 import { AUTH_FIELD_MAP } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
 import {
   validateEmail,
   validateFullName,
-  validateLearningGoals,
   validateNewPassword,
   validatePasswordConfirmation,
   validateTermsAccepted,
@@ -29,21 +26,20 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
+// Mục tiêu học tập không thu thập khi đăng ký; sinh viên tạo mục tiêu ở trang Mục tiêu (Sprint 6)
 const form = reactive({
-  name: '',
+  fullName: '',
   email: '',
   password: '',
   passwordConfirmation: '',
-  learningGoals: [],
   termsAccepted: false,
 })
 
 const { errors, touched, touch, validateAll, setFieldErrors } = useFormValidation(form, {
-  name: validateFullName,
+  fullName: validateFullName,
   email: validateEmail,
   password: validateNewPassword,
   passwordConfirmation: validatePasswordConfirmation,
-  learningGoals: validateLearningGoals,
   termsAccepted: validateTermsAccepted,
 })
 
@@ -68,12 +64,19 @@ async function handleSubmit() {
 
   isSubmitting.value = true
   try {
-    await authStore.register({ ...form, learningGoals: [...form.learningGoals] })
+    await authStore.register({ ...form })
     await router.replace(getSafeRedirect(route.query.redirect) ?? { name: 'dashboard' })
   } catch (error) {
     const apiError = normalizeApiError(error, AUTH_FIELD_MAP)
-    setFieldErrors(apiError.fieldErrors)
-    formError.value = Object.keys(apiError.fieldErrors).length ? '' : apiError.message
+    const unmatchedMessages = setFieldErrors(apiError.fieldErrors)
+    const hasMatchedFieldErrors =
+      Object.keys(apiError.fieldErrors).length > unmatchedMessages.length
+    // Lỗi đã hiển thị dưới field thì không lặp lại; lỗi không thuộc field nào vẫn phải hiện ra
+    formError.value = unmatchedMessages.length
+      ? unmatchedMessages.join(' ')
+      : hasMatchedFieldErrors
+        ? ''
+        : apiError.message
     focusFirstInvalidField(formRef.value)
   } finally {
     isSubmitting.value = false
@@ -96,14 +99,14 @@ async function handleSubmit() {
       <fieldset class="contents" :disabled="isSubmitting">
         <legend class="sr-only">Thông tin tài khoản</legend>
         <BaseInput
-          v-model="form.name"
+          v-model="form.fullName"
           label="Họ và tên sinh viên"
           icon-left="person"
           placeholder="Nhập đầy đủ họ và tên"
           autocomplete="name"
           required
-          :error="errors.name"
-          @blur="touch('name')"
+          :error="errors.fullName"
+          @blur="touch('fullName')"
         />
 
         <BaseInput
@@ -152,15 +155,6 @@ async function handleSubmit() {
             @blur="touch('passwordConfirmation')"
           />
         </div>
-
-        <ChipToggleGroup
-          v-model="form.learningGoals"
-          label="Mục tiêu học tập trọng tâm"
-          hint="Chọn ít nhất một mục tiêu"
-          :options="LEARNING_GOAL_OPTIONS"
-          required
-          :error="errors.learningGoals"
-        />
 
         <BaseCheckbox
           v-model="form.termsAccepted"
