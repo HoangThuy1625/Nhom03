@@ -45,6 +45,12 @@ const appRoutes = [
     meta: { layout: 'app', requiresAuth: true, title: 'Tài liệu & Tóm tắt AI' },
   },
   {
+    path: '/documents/:id(\\d+)',
+    name: 'document-detail',
+    component: () => import('@/pages/documents/DocumentDetailPage.vue'),
+    meta: { layout: 'app', requiresAuth: true, title: 'Chi tiết tài liệu' },
+  },
+  {
     path: '/quizzes',
     name: 'quizzes',
     component: () => import('@/pages/quizzes/QuizzesPage.vue'),
