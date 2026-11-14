@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DocumentController;
 use Illuminate\Support\Facades\Route;
 
 // Xác thực sinh viên (Sanctum SPA cookie). Tiền tố /api do bootstrap/app.php cấu hình.
@@ -16,4 +17,12 @@ Route::prefix('auth')->name('auth.')->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('me');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     });
+});
+
+// Tài liệu học tập của sinh viên đang đăng nhập (quyền sở hữu kiểm tra trong DocumentController)
+Route::middleware('auth:sanctum')->prefix('documents')->name('documents.')->group(function () {
+    Route::get('/', [DocumentController::class, 'index'])->name('index');
+    Route::post('/', [DocumentController::class, 'store'])->middleware('throttle:20,1')->name('store');
+    Route::get('/{document}', [DocumentController::class, 'show'])->whereNumber('document')->name('show');
+    Route::delete('/{document}', [DocumentController::class, 'destroy'])->whereNumber('document')->name('destroy');
 });
