@@ -1,0 +1,127 @@
+# Kiểm thử backend Laravel (thư mục backend/) trên đúng PHP 8.4.1 (phiên bản tối thiểu) và PHP 8.5.
+#
+# Môi trường đã xác minh trước khi viết (18/11/2026):
+# - Image chính thức php:8.4.1-cli-bookworm: PHP_VERSION=8.4.1; biên dịch sẵn mbstring, pdo_sqlite, sqlite3,
+#   curl, iconv, openssl, zlib + extension mặc định (ctype, dom, fileinfo, filter, json, session, tokenizer,
+#   xml, xmlwriter…); KHÔNG có zip → cài bằng docker-php-ext-install; không có php.ini → đặt memory_limit.
+# - Composer 2.8.12, SHA-256 của composer.phar khớp bản đang dùng trên máy dev.
+# Test dùng SQLite in-memory (phpunit.xml); tests/TestCase.php từ chối mọi kết nối khác.
+# Workflow KHÔNG kết nối MySQL, KHÔNG chạy migration, KHÔNG cài laravel/boost.
+
+name: Backend tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-tests.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: php:${{ matrix.image }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Phiên bản tối thiểu được hỗ trợ – kiểm tra CHÍNH XÁC 8.4.1
+          - php: '8.4.1'
+            image: 8.4.1-cli-bookworm
+            expected: '8.4.1'
+          - php: '8.5'
+            image: 8.5-cli-bookworm
+            expected: '8.5.'
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      COMPOSER_VERSION: 2.8.12
+      COMPOSER_SHA256: f446ea719708bb85fcbf4ef18def5d0515f1f9b4d703f6d820c9c1656e10a2f2
+      COMPOSER_NO_INTERACTION: '1'
+
+    steps:
+      - name: Install system packages and zip extension
+        working-directory: .
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends git unzip libzip-dev
+          docker-php-ext-install zip
+          # Cùng giới hạn bộ nhớ đã duyệt cho ứng dụng (256M); chỉ áp dụng trong container CI
+          echo 'memory_limit=256M' > "$PHP_INI_DIR/conf.d/zz-ci.ini"
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify PHP version and extensions
+        run: |
+          set -eu
+          php -v
+          # EXPECTED kết thúc bằng "." → so khớp tiền tố (8.5.x); ngược lại phải khớp CHÍNH XÁC (8.4.1)
+          if ! php -r '$e = getenv("EXPECTED"); exit((PHP_VERSION === $e || (str_ends_with($e, ".") && str_starts_with(PHP_VERSION, $e))) ? 0 : 1);'; then
+            echo "Sai phiên bản PHP: cần ${EXPECTED}, đang chạy $(php -r 'echo PHP_VERSION;')"
+            exit 1
+          fi
+          for ext in ctype dom fileinfo filter hash iconv json libxml mbstring openssl pcre pdo_sqlite phar session tokenizer xml xmlwriter zip zlib; do
+            php -r "exit(extension_loaded('$ext') ? 0 : 1);" || { echo "Thiếu extension: $ext"; exit 1; }
+          done
+          php -r 'echo "memory_limit=", ini_get("memory_limit"), PHP_EOL;'
+        env:
+          EXPECTED: ${{ matrix.expected }}
+
+      - name: Install Composer ${{ env.COMPOSER_VERSION }}
+        working-directory: .
+        run: |
+          set -eu
+          curl -fsSL -o /usr/local/bin/composer "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"
+          echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c -
+          chmod +x /usr/local/bin/composer
+          composer --version
+
+      - name: Validate composer.json and composer.lock
+        run: composer validate --no-check-publish
+
+      - name: Install dependencies from lock file
+        run: composer install --prefer-dist --no-progress
+
+      - name: Prepare environment file
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: PHP lint
+        run: |
+          set -eu
+          find app bootstrap config database routes tests -name '*.php' -not -path 'bootstrap/cache/*' -print0 \
+            | xargs -0 -n1 php -l > /dev/null
+
+      - name: Run tests (SQLite in-memory)
+        run: php artisan test
+
+      # Chạy sau test để kết quả test luôn hiển thị. Dùng backend/pint.json: 10 migration cũ đã chạy được loại trừ
+      # (không sửa migration cũ). Đã kiểm tra trên bản sao LF giống checkout Linux: Pint qua.
+      - name: Pint (code style)
+        if: ${{ !cancelled() }}
+        run: vendor/bin/pint --test
