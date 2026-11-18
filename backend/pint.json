@@ -1,0 +1,15 @@
+{
+    "preset": "laravel",
+    "notPath": [
+        "database/migrations/2026_11_06_081658_update_users_table_for_learning_system.php",
+        "database/migrations/2026_11_06_143253_create_documents_table.php",
+        "database/migrations/2026_11_06_143307_create_study_plans_table.php",
+        "database/migrations/2026_11_06_143313_create_learning_goals_table.php",
+        "database/migrations/2026_11_06_143319_create_quizzes_table.php",
+        "database/migrations/2026_11_06_143325_create_ai_recommendations_table.php",
+        "database/migrations/2026_11_06_143331_create_questions_table.php",
+        "database/migrations/2026_11_06_143337_create_submissions_table.php",
+        "database/migrations/2026_11_06_143343_create_ai_conversations_table.php",
+        "database/migrations/2026_11_06_143349_create_ai_messages_table.php"
+    ]
+}
