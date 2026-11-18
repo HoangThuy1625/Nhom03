@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\ResolvesOwnedDocument;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Documents\ListDocumentsRequest;
 use App\Http\Requests\Documents\StoreDocumentRequest;
 use App\Http\Resources\DocumentResource;
 use App\Models\Document;
+use App\Services\Documents\DocumentProcessingState;
+use App\Services\Documents\DocumentStatusResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -22,13 +25,16 @@ use Throwable;
  */
 class DocumentController extends Controller
 {
+    use ResolvesOwnedDocument;
+
     /**
      * GET /api/documents – danh sách có tìm kiếm, lọc theo môn học/loại tệp và phân trang.
+     * Chỉ chọn cột nhẹ: không nạp documents.content / summary_text vào bộ nhớ.
      */
     public function index(ListDocumentsRequest $request): AnonymousResourceCollection
     {
         $filters = $request->validated();
-        $documents = $request->user()->documents();
+        $documents = $request->user()->documents()->withContentFlags();
 
         if (filled($filters['q'] ?? null)) {
             $keyword = '%'.addcslashes($filters['q'], '%_\\').'%';
@@ -107,20 +113,23 @@ class DocumentController extends Controller
     /**
      * GET /api/documents/{document}
      */
-    public function show(Request $request, string $document): DocumentResource
+    public function show(Request $request, string $document, DocumentStatusResolver $resolver): DocumentResource
     {
-        return new DocumentResource($this->findOwnedDocument($request, $document));
+        $owned = $this->findOwnedDocument($request, $document);
+
+        return (new DocumentResource($owned))->withProcessing($resolver->extraction($owned));
     }
 
     /**
      * DELETE /api/documents/{document} – xóa bản ghi rồi xóa file vật lý của chính bản ghi đó.
      */
-    public function destroy(Request $request, string $document): JsonResponse
+    public function destroy(Request $request, string $document, DocumentProcessingState $state): JsonResponse
     {
         $owned = $this->findOwnedDocument($request, $document);
         $path = $owned->file_path;
 
         DB::transaction(fn () => $owned->delete());
+        $state->forget($owned->id);
 
         // Chỉ xóa file nằm trong thư mục của chính sinh viên này
         $ownDirectory = Document::storageDirectoryFor($request->user()->id).'/';
@@ -133,22 +142,5 @@ class DocumentController extends Controller
         }
 
         return response()->json(['message' => 'Đã xóa tài liệu.']);
-    }
-
-    /**
-     * Tìm tài liệu trong phạm vi sinh viên đang đăng nhập; không thuộc quyền sở hữu thì trả 404
-     * (không tiết lộ tài liệu có tồn tại hay không).
-     *
-     * ID nhận dạng chuỗi: ID vượt giới hạn số nguyên của PHP (vd: 99999999999999999999) không thể
-     * là khóa chính hợp lệ nên trả 404 ngay, thay vì gây TypeError/HTTP 500.
-     */
-    private function findOwnedDocument(Request $request, string $documentId): Document
-    {
-        // Bỏ số 0 ở đầu để "007" vẫn tìm tài liệu 7 như khi ép kiểu int trước đây
-        $id = filter_var(ltrim($documentId, '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-
-        $document = $id === false ? null : $request->user()->documents()->find($id);
-
-        return $document ?? abort(404, 'Không tìm thấy tài liệu.');
     }
 }
