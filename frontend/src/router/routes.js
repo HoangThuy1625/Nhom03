@@ -1,7 +1,9 @@
 /**
- * meta.layout: 'public' (Layout B) | 'app' (Layout A – sidebar)
- * meta.requiresAuth: chỉ sinh viên đã đăng nhập (xem router/guards.js).
- * meta.guestOnly: chỉ dành cho khách; sinh viên đã đăng nhập được chuyển về /dashboard.
+ * meta.layout: 'public' (Layout B) | 'app' (Layout A – sidebar) | 'auto' (A khi đã đăng nhập, B khi chưa)
+ * meta.requiresAuth: cần đăng nhập (xem router/guards.js).
+ * meta.role: 'student' | 'admin' – chỉ vai trò này được vào; vai trò khác → trang 403.
+ *   Chỉ là lớp điều hướng giao diện: mọi API đều được backend kiểm tra quyền.
+ * meta.guestOnly: chỉ dành cho khách; người đã đăng nhập được chuyển về trang chính theo vai trò.
  * meta.title: tiêu đề tab trình duyệt và breadcrumb trên header.
  */
 const publicRoutes = [
@@ -23,56 +25,86 @@ const publicRoutes = [
     component: () => import('@/pages/auth/RegisterPage.vue'),
     meta: { layout: 'public', guestOnly: true, title: 'Đăng ký' },
   },
+  {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: () => import('@/pages/auth/ForgotPasswordPage.vue'),
+    meta: { layout: 'public', guestOnly: true, title: 'Quên mật khẩu' },
+  },
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: () => import('@/pages/auth/ResetPasswordPage.vue'),
+    // hashCarriesData: fragment mang token đặt lại mật khẩu, không phải id phần tử để cuộn tới
+    meta: { layout: 'public', guestOnly: true, title: 'Đặt lại mật khẩu', hashCarriesData: true },
+  },
+  {
+    path: '/403',
+    name: 'forbidden',
+    component: () => import('@/pages/ForbiddenPage.vue'),
+    meta: { layout: 'auto', title: 'Không có quyền truy cập' },
+  },
 ]
 
+// Khu vực sinh viên
 const appRoutes = [
   {
     path: '/dashboard',
     name: 'dashboard',
     component: () => import('@/pages/dashboard/DashboardPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Tổng quan' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Tổng quan' },
   },
   {
     path: '/subjects',
     name: 'subjects',
     component: () => import('@/pages/subjects/SubjectsPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Môn học của tôi' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Môn học của tôi' },
   },
   {
     path: '/documents',
     name: 'documents',
     component: () => import('@/pages/documents/DocumentsPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Tài liệu & Tóm tắt AI' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Tài liệu & Tóm tắt AI' },
   },
   {
     path: '/documents/:id(\\d+)',
     name: 'document-detail',
     component: () => import('@/pages/documents/DocumentDetailPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Chi tiết tài liệu' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Chi tiết tài liệu' },
   },
   {
     path: '/quizzes',
     name: 'quizzes',
     component: () => import('@/pages/quizzes/QuizzesPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Luyện tập Quiz AI' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Luyện tập Quiz AI' },
   },
   {
     path: '/roadmap',
     name: 'roadmap',
     component: () => import('@/pages/roadmap/RoadmapPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Lộ trình cá nhân hóa' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Lộ trình cá nhân hóa' },
   },
   {
     path: '/analytics',
     name: 'analytics',
     component: () => import('@/pages/analytics/AnalyticsPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Thống kê & Mục tiêu' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Thống kê & Mục tiêu' },
   },
   {
     path: '/chat',
     name: 'chat',
     component: () => import('@/pages/chat/ChatPage.vue'),
-    meta: { layout: 'app', requiresAuth: true, title: 'Trợ lý AI' },
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Trợ lý AI' },
+  },
+]
+
+// Khu vực quản trị viên
+const adminRoutes = [
+  {
+    path: '/admin',
+    name: 'admin-home',
+    component: () => import('@/pages/admin/AdminHomePage.vue'),
+    meta: { layout: 'app', requiresAuth: true, role: 'admin', title: 'Tổng quan quản trị' },
   },
 ]
 
@@ -91,6 +123,7 @@ const devRoutes = import.meta.env.DEV
 export default [
   ...publicRoutes,
   ...appRoutes,
+  ...adminRoutes,
   ...devRoutes,
   {
     path: '/:pathMatch(.*)*',

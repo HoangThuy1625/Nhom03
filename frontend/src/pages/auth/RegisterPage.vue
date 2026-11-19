@@ -20,7 +20,7 @@ import {
   validatePasswordConfirmation,
   validateTermsAccepted,
 } from '@/utils/authValidation'
-import { getSafeRedirect } from '@/utils/redirect'
+import { resolvePostLoginTarget } from '@/utils/roles'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,7 +65,8 @@ async function handleSubmit() {
   isSubmitting.value = true
   try {
     await authStore.register({ ...form })
-    await router.replace(getSafeRedirect(route.query.redirect) ?? { name: 'dashboard' })
+    // Chỉ quay lại trang redirect nếu vai trò được phép vào; nếu không → trang chính theo vai trò
+    await router.replace(resolvePostLoginTarget(router, route.query.redirect, authStore.role))
   } catch (error) {
     const apiError = normalizeApiError(error, AUTH_FIELD_MAP)
     const unmatchedMessages = setFieldErrors(apiError.fieldErrors)

@@ -47,6 +47,7 @@ class AuthenticationTest extends TestCase
                     'id' => $user->id,
                     'full_name' => 'Trần Thị Bình',
                     'email' => 'binh@example.com',
+                    'role' => 'student',
                 ],
             ]);
 
@@ -123,6 +124,7 @@ class AuthenticationTest extends TestCase
                     'id' => $user->id,
                     'full_name' => 'Trần Thị Bình',
                     'email' => 'binh@example.com',
+                    'role' => 'student',
                 ],
             ])
             ->assertJsonMissingPath('data.password')

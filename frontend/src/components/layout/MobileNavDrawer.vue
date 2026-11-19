@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import { useOverlay } from '@/composables/useOverlay'
+import { useAuthStore } from '@/stores/auth'
 
 import BrandLogo from './BrandLogo.vue'
 import SidebarNav from './SidebarNav.vue'
@@ -11,6 +12,7 @@ import SidebarNav from './SidebarNav.vue'
 const isOpen = defineModel('open', { type: Boolean, default: false })
 
 const route = useRoute()
+const authStore = useAuthStore()
 const closeButtonRef = ref(null)
 
 function close() {
@@ -58,7 +60,7 @@ watch(isOpen, async (open) => {
         aria-label="Menu điều hướng"
       >
         <div class="flex h-16 items-center justify-between px-space-md">
-          <BrandLogo :to="{ name: 'dashboard' }" size="sm" />
+          <BrandLogo :to="authStore.homeRoute" size="sm" />
           <button
             ref="closeButtonRef"
             type="button"

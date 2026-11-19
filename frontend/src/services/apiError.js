@@ -6,6 +6,7 @@
  * @property {'network'|'validation'|'unauthorized'|'forbidden'|'session_expired'|'rate_limited'|'server'|'invalid_response'|'unknown'} kind
  * @property {number} status
  * @property {string} message
+ * @property {string|null} code  mã lỗi máy do backend trả (vd: 'mail_not_configured', 'reset_token_invalid')
  * @property {Record<string, string>} fieldErrors  key theo tên field phía giao diện
  */
 
@@ -50,13 +51,20 @@ export function normalizeApiError(error, fieldMap = {}) {
       kind: 'invalid_response',
       status: 0,
       message: DEFAULT_MESSAGES.invalid_response,
+      code: null,
       fieldErrors: {},
     }
   }
 
   const response = error?.response
   if (!response) {
-    return { kind: 'network', status: 0, message: DEFAULT_MESSAGES.network, fieldErrors: {} }
+    return {
+      kind: 'network',
+      status: 0,
+      message: DEFAULT_MESSAGES.network,
+      code: null,
+      fieldErrors: {},
+    }
   }
 
   const kind = kindFromStatus(response.status)
@@ -74,11 +82,18 @@ export function normalizeApiError(error, fieldMap = {}) {
   // Chỉ dùng message của server cho lỗi validation (thông điệp nghiệp vụ, đã được backend kiểm soát)
   const serverMessage = kind === 'validation' ? response.data?.message : null
 
+  // Chỉ nhận mã lỗi dạng định danh ngắn; giao diện tự chọn thông điệp tương ứng
+  const code =
+    typeof response.data?.code === 'string' && /^[a-z_]{1,64}$/.test(response.data.code)
+      ? response.data.code
+      : null
+
   return {
     kind,
     status: response.status,
     message:
       typeof serverMessage === 'string' && serverMessage ? serverMessage : DEFAULT_MESSAGES[kind],
+    code,
     fieldErrors,
   }
 }

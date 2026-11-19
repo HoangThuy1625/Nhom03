@@ -15,7 +15,7 @@ import { normalizeApiError } from '@/services/apiError'
 import { AUTH_FIELD_MAP } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
 import { validateEmail, validateLoginPassword } from '@/utils/authValidation'
-import { getSafeRedirect } from '@/utils/redirect'
+import { resolvePostLoginTarget } from '@/utils/roles'
 
 const route = useRoute()
 const router = useRouter()
@@ -46,7 +46,8 @@ async function handleSubmit() {
   isSubmitting.value = true
   try {
     await authStore.login({ ...form })
-    await router.replace(getSafeRedirect(route.query.redirect) ?? { name: 'dashboard' })
+    // Chỉ quay lại trang redirect nếu vai trò được phép vào; nếu không → trang chính theo vai trò
+    await router.replace(resolvePostLoginTarget(router, route.query.redirect, authStore.role))
   } catch (error) {
     const apiError = normalizeApiError(error, AUTH_FIELD_MAP)
     const unmatchedMessages = setFieldErrors(apiError.fieldErrors)
@@ -101,8 +102,14 @@ async function handleSubmit() {
           :error="errors.password"
           @blur="touch('password')"
         />
-        <div class="pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-space-sm pt-1">
           <BaseCheckbox v-model="form.remember" label="Ghi nhớ phiên đăng nhập" />
+          <RouterLink
+            :to="{ name: 'forgot-password' }"
+            class="font-label-md text-label-md font-semibold text-secondary hover:underline"
+          >
+            Quên mật khẩu?
+          </RouterLink>
         </div>
       </fieldset>
 

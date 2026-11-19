@@ -44,6 +44,7 @@ class RegistrationTest extends TestCase
                     'id' => 1,
                     'full_name' => 'Nguyễn Văn An',
                     'email' => 'an@example.com',
+                    'role' => 'student',
                 ],
             ]);
 

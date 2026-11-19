@@ -9,6 +9,8 @@ defineProps({
   breadcrumb: { type: String, required: true },
   /** Tiêu đề (ẩn) của thẻ form cho trình đọc màn hình */
   formTitle: { type: String, required: true },
+  /** Hiện thanh chuyển Đăng nhập / Đăng ký (ẩn ở trang quên và đặt lại mật khẩu) */
+  showModeTabs: { type: Boolean, default: true },
 })
 
 // Thay cho 4 ô công nghệ trong Stitch (Chroma, CAS/SAML...) bằng các nguyên tắc có trong PROJECT_SCOPE.md
@@ -61,7 +63,7 @@ const principles = [
             class="mb-space-sm inline-flex items-center gap-space-xs rounded-full bg-secondary-fixed px-space-md py-1 font-label-sm text-label-sm tracking-wide text-on-secondary-fixed-variant uppercase shadow-sm"
           >
             <MaterialIcon name="verified_user" :size="16" />
-            <span>Tài khoản sinh viên EduAI LMS</span>
+            <span>Tài khoản EduAI LMS</span>
           </div>
           <h1
             class="font-headline-xl-mobile text-headline-xl-mobile tracking-tight text-primary md:font-headline-xl md:text-headline-xl"
@@ -83,7 +85,7 @@ const principles = [
               class="pointer-events-none absolute -top-12 -right-12 size-48 rounded-full bg-secondary/10 blur-3xl"
             />
             <div class="relative z-10">
-              <AuthModeTabs class="mb-space-lg" />
+              <AuthModeTabs v-if="showModeTabs" class="mb-space-lg" />
               <h2 class="sr-only">{{ formTitle }}</h2>
               <slot />
             </div>

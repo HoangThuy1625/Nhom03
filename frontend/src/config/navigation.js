@@ -11,6 +11,14 @@ export const appNavItems = [
   { name: 'analytics', label: 'Thống kê & Mục tiêu', icon: 'insights' },
 ]
 
+/**
+ * Menu khu vực quản trị viên (cùng Layout A). Các mục quản lý khóa học, học liệu, quiz và chứng chỉ
+ * được bổ sung khi chức năng tương ứng được triển khai (P0.2 trở đi).
+ */
+export const adminNavItems = [
+  { name: 'admin-home', label: 'Tổng quan quản trị', icon: 'admin_panel_settings' },
+]
+
 /** Menu trang công khai (Layout B) – trỏ tới các section của trang chủ. */
 export const publicNavItems = [
   { label: 'Tính năng AI', to: { name: 'landing', hash: '#tinh-nang' } },
