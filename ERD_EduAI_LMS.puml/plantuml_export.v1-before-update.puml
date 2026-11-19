@@ -1,0 +1,431 @@
+@startuml ERD_EduAI_LMS
+
+' ==========================================
+' CẤU HÌNH SƠ ĐỒ
+' ==========================================
+
+title ERD - HỆ THỐNG HỖ TRỢ HỌC TẬP CÁ NHÂN HÓA ỨNG DỤNG AI
+
+hide methods
+hide stereotypes
+skinparam defaultFontName Arial
+skinparam linetype ortho
+skinparam entity {
+    BackgroundColor #F8FBFF
+    BorderColor #3973AC
+    FontColor #222222
+}
+skinparam packageStyle rectangle
+
+' ==========================================
+' 1. NGƯỜI DÙNG
+' ==========================================
+
+entity "NGƯỜI DÙNG\n(users)" as users {
+    * Mã người dùng : bigint <<PK>>
+    --
+    Vai trò : enum('sinh viên','quản trị viên')
+    Họ và tên : varchar(255)
+    Email : varchar(255) <<UK>>
+    Mật khẩu : varchar(255)
+    Mã số sinh viên : varchar(50) <<UK>>
+    Trường : varchar(255)
+    Khoa : varchar(255)
+    Ngành : varchar(255)
+    Khóa : varchar(100)
+    Ngày sinh : date
+    Giới tính : varchar(20)
+    Số điện thoại : varchar(20)
+    Ảnh đại diện : varchar(255)
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' 2. QUẢN LÝ KHÓA HỌC
+' ==========================================
+
+entity "KHÓA HỌC\n(courses)" as courses {
+    * Mã khóa học : bigint <<PK>>
+    --
+    # Người tạo : bigint <<FK>>
+    Tên khóa học : varchar(255)
+    Mô tả : text
+    Môn học : varchar(255)
+    Trình độ : varchar(100)
+    Ảnh bìa : varchar(255)
+    Trạng thái : enum('bản nháp','đã công bố')
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+entity "HỌC LIỆU TRONG KHÓA HỌC\n(course_documents)" as course_documents {
+    * Mã : bigint <<PK>>
+    --
+    # Mã khóa học : bigint <<FK>>
+    # Mã học liệu : bigint <<FK>>
+    Thứ tự hiển thị : integer
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+entity "ĐĂNG KÝ KHÓA HỌC\n(enrollments)" as enrollments {
+    * Mã đăng ký : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    # Mã khóa học : bigint <<FK>>
+    Trạng thái : enum('đang học','đã hoàn thành')
+    Ngày đăng ký : timestamp
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+entity "TIẾN ĐỘ HỌC LIỆU\n(enrollment_document_progress)" as enrollment_document_progress {
+    * Mã : bigint <<PK>>
+    --
+    # Mã đăng ký : bigint <<FK>>
+    # Mã học liệu : bigint <<FK>>
+    Vị trí xem cuối (giây) : integer <<nullable>>
+    Phần trăm đã xem : tinyint <<nullable>>
+    Đã hoàn thành : boolean
+    Thời điểm hoàn thành : timestamp
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' 3. QUẢN LÝ HỌC LIỆU (TÀI LIỆU + VIDEO)
+' ==========================================
+
+entity "HỌC LIỆU\n(documents)" as documents {
+    * Mã học liệu : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    Loại học liệu : enum('tài liệu','video')
+    Tiêu đề : varchar(255)
+    Môn học : varchar(255)
+    Tên file gốc : varchar(255)
+    Kiểu MIME : varchar(100)
+    Định dạng file : varchar(50)
+    Dung lượng file : bigint
+    Đường dẫn file : varchar(255)
+    Nguồn video : enum('tải lên','youtube') <<nullable>>
+    Link video : varchar(500) <<nullable>>
+    Thời lượng (giây) : integer <<nullable>>
+    Ảnh thu nhỏ : varchar(255) <<nullable>>
+    Nội dung : longtext
+    Bản tóm tắt : longtext
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' 4. KIỂM TRA VÀ LUYỆN TẬP
+' ==========================================
+
+entity "BÀI KIỂM TRA\n(quizzes)" as quizzes {
+    * Mã bài kiểm tra : bigint <<PK>>
+    --
+    # Mã học liệu : bigint <<FK>>
+    Tiêu đề : varchar(255)
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+entity "CÂU HỎI\n(questions)" as questions {
+    * Mã câu hỏi : bigint <<PK>>
+    --
+    # Mã bài kiểm tra : bigint <<FK>>
+    Nội dung : text
+    Các lựa chọn : json
+    Đáp án đúng : varchar(255)
+    Giải thích : text
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+entity "BÀI LÀM\n(submissions)" as submissions {
+    * Mã bài làm : bigint <<PK>>
+    --
+    # Mã bài kiểm tra : bigint <<FK>>
+    # Mã người dùng : bigint <<FK>>
+    Điểm : decimal(5,2)
+    Thời gian làm (giây) : integer
+    Thời điểm nộp : timestamp
+    Ngày tạo : timestamp
+}
+
+entity "CÂU TRẢ LỜI\n(submission_answers)" as submission_answers {
+    * Mã : bigint <<PK>>
+    --
+    # Mã bài làm : bigint <<FK>>
+    # Mã câu hỏi : bigint <<FK>>
+    Đáp án đã chọn : text
+    Đúng / sai : boolean
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' 5. LỘ TRÌNH HỌC TẬP VÀ MỤC TIÊU
+' ==========================================
+
+entity "LỘ TRÌNH HỌC\n(study_plans)" as study_plans {
+    * Mã lộ trình : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    Môn học : varchar(255)
+    Số tuần : integer
+    Trình độ : varchar(100)
+    Nội dung lộ trình : json
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+entity "MỤC TIÊU HỌC TẬP\n(learning_goals)" as learning_goals {
+    * Mã mục tiêu : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    # Mã khóa học : bigint <<FK, nullable>>
+    Mục tiêu : varchar(255)
+    Số phút học mỗi tuần : integer
+    Số bài kiểm tra mỗi tuần : integer
+    Ngày bắt đầu : date
+    Ngày kết thúc : date
+    Trạng thái : enum('đang thực hiện','hoàn thành','đã hủy')
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' 6. THEO DÕI HOẠT ĐỘNG HỌC TẬP
+' ==========================================
+
+entity "HOẠT ĐỘNG HỌC TẬP\n(study_activities)" as study_activities {
+    * Mã hoạt động : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    # Mã học liệu : bigint <<FK, nullable>>
+    Loại hoạt động : enum('đọc tài liệu','xem video','làm bài kiểm tra','hỏi AI')
+    Thời gian học (phút) : integer
+    Thời điểm : timestamp
+    Ngày tạo : timestamp
+}
+
+entity "CẢNH BÁO HỌC TẬP\n(learning_alerts)" as learning_alerts {
+    * Mã cảnh báo : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    # Mã mục tiêu : bigint <<FK, nullable>>
+    Loại cảnh báo : varchar(100)
+    Nội dung : text
+    Đã đọc : boolean
+    Ngày tạo : timestamp
+}
+
+' ==========================================
+' 7. HỆ THỐNG GỢI Ý AI
+' ==========================================
+
+entity "GỢI Ý TỪ AI\n(ai_recommendations)" as ai_recommendations {
+    * Mã gợi ý : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    # Mã học liệu : bigint <<FK, nullable>>
+    # Mã bài làm : bigint <<FK, nullable>>
+    Nội dung gợi ý : text
+    Lý do : text
+    Ngày tạo : timestamp
+}
+
+' ==========================================
+' 8. CHATBOT AI
+' ==========================================
+
+entity "CUỘC TRÒ CHUYỆN AI\n(ai_conversations)" as ai_conversations {
+    * Mã cuộc trò chuyện : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    Tiêu đề : varchar(255)
+    Thời điểm bắt đầu : timestamp
+    Ngày tạo : timestamp
+}
+
+entity "TIN NHẮN AI\n(ai_messages)" as ai_messages {
+    * Mã tin nhắn : bigint <<PK>>
+    --
+    # Mã cuộc trò chuyện : bigint <<FK>>
+    Người gửi : enum('người dùng','AI')
+    Nội dung : longtext
+    Ngày tạo : timestamp
+}
+
+' ==========================================
+' 9. ĐIỀU KIỆN HOÀN THÀNH KHÓA HỌC
+' ==========================================
+
+entity "ĐIỀU KIỆN HOÀN THÀNH\n(course_completion_requirements)" as course_completion_requirements {
+    * Mã : bigint <<PK>>
+    --
+    # Mã khóa học : bigint <<FK, UK>>
+    Điểm tối thiểu : decimal(5,2)
+    Phần trăm hoàn thành yêu cầu : tinyint
+    Bắt buộc làm hết bài kiểm tra : boolean
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' 10. CHỨNG CHỈ
+' ==========================================
+
+entity "CHỨNG CHỈ\n(certificates)" as certificates {
+    * Mã chứng chỉ : bigint <<PK>>
+    --
+    # Mã người dùng : bigint <<FK>>
+    # Mã khóa học : bigint <<FK>>
+    # Mã đăng ký : bigint <<FK, UK>>
+    Số hiệu chứng chỉ : varchar(50) <<UK>>
+    Điểm tổng kết : decimal(5,2)
+    Ngày cấp : timestamp
+    Đường dẫn file PDF : varchar(255)
+    Trạng thái : enum('đã cấp','đã thu hồi')
+    Ngày tạo : timestamp
+    Ngày cập nhật : timestamp
+}
+
+' ==========================================
+' CÁC MỐI QUAN HỆ
+' ==========================================
+
+' Người dùng và khóa học
+users ||--o{ courses : "tạo"
+users ||--o{ enrollments : "đăng ký"
+courses ||--o{ enrollments : "có"
+
+' Khóa học và học liệu
+courses ||--o{ course_documents : "gồm"
+documents ||--o{ course_documents : "thuộc"
+
+' Theo dõi tiến độ học liệu trong khóa học
+enrollments ||--o{ enrollment_document_progress : "theo dõi"
+documents ||--o{ enrollment_document_progress : "được học"
+
+' Người dùng và học liệu
+users ||--o{ documents : "tải lên"
+
+' Học liệu và bài kiểm tra
+documents ||--o{ quizzes : "sinh ra"
+quizzes ||--o{ questions : "gồm"
+
+' Bài kiểm tra và bài làm
+quizzes ||--o{ submissions : "được nộp"
+users ||--o{ submissions : "làm bài"
+
+' Lưu câu trả lời từng câu hỏi
+submissions ||--o{ submission_answers : "gồm"
+questions ||--o{ submission_answers : "được trả lời"
+
+' Lộ trình học tập
+users ||--o{ study_plans : "tạo"
+
+' Mục tiêu học tập
+users ||--o{ learning_goals : "đặt ra"
+courses |o--o{ learning_goals : "gắn với"
+
+' Hoạt động học tập
+users ||--o{ study_activities : "thực hiện"
+documents |o--o{ study_activities : "liên quan"
+
+' Cảnh báo học tập
+users ||--o{ learning_alerts : "nhận"
+learning_goals |o--o{ learning_alerts : "phát sinh"
+
+' Gợi ý AI
+users ||--o{ ai_recommendations : "nhận"
+documents |o--o{ ai_recommendations : "dựa trên"
+submissions |o--o{ ai_recommendations : "dựa trên kết quả"
+
+' Chatbot AI
+users ||--o{ ai_conversations : "bắt đầu"
+ai_conversations ||--o{ ai_messages : "chứa"
+
+' Điều kiện hoàn thành khóa học
+courses ||--o| course_completion_requirements : "quy định"
+
+' Chứng chỉ
+users ||--o{ certificates : "nhận"
+courses ||--o{ certificates : "cấp"
+enrollments ||--o| certificates : "đạt được"
+
+' ==========================================
+' GHI CHÚ NGHIỆP VỤ
+' ==========================================
+
+note right of documents
+  Loại học liệu = 'tài liệu': PDF, DOCX...
+  Loại học liệu = 'video': video bài giảng
+
+  Với video:
+  - Nguồn = 'youtube' thì dùng Link video
+  - Nguồn = 'tải lên' thì dùng Đường dẫn file
+  - Nội dung lưu transcript (phụ đề)
+    để AI tóm tắt và sinh bài kiểm tra
+end note
+
+note right of certificates
+  Chứng chỉ được cấp tự động
+  khi sinh viên đạt đủ điều kiện.
+
+  Mỗi lượt đăng ký chỉ có tối đa
+  một chứng chỉ.
+
+  Chỉ chủ sở hữu đã đăng nhập
+  mới được xem và tải PDF.
+
+  File PDF được lưu trong
+  bộ nhớ riêng tư (private storage).
+end note
+
+note right of course_completion_requirements
+  Quản trị viên thiết lập điều kiện
+  hoàn thành khóa học.
+
+  Hệ thống kiểm tra:
+  - Điểm tối thiểu
+  - Phần trăm hoàn thành
+  - Các bài kiểm tra bắt buộc
+end note
+
+note bottom of submission_answers
+  UNIQUE(Mã bài làm, Mã câu hỏi)
+
+  Không trả đáp án đúng
+  cho sinh viên trước thời điểm
+  được phép hiển thị đáp án.
+end note
+
+note bottom of enrollments
+  UNIQUE(Mã người dùng, Mã khóa học)
+
+  Mỗi sinh viên chỉ đăng ký
+  một lần cho mỗi khóa học.
+end note
+
+note bottom of course_documents
+  UNIQUE(Mã khóa học, Mã học liệu)
+end note
+
+note bottom of enrollment_document_progress
+  UNIQUE(Mã đăng ký, Mã học liệu)
+
+  Chỉ theo dõi học liệu thuộc
+  khóa học mà sinh viên đã đăng ký.
+
+  Video được tính hoàn thành
+  khi đã xem từ 90% trở lên.
+  Vị trí xem cuối dùng để
+  xem tiếp từ chỗ cũ.
+end note
+
+@enduml
