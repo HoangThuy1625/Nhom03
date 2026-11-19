@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
-use Closure;
+use App\Support\PasswordPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RegisterRequest extends FormRequest
@@ -34,22 +34,7 @@ class RegisterRequest extends FormRequest
         return [
             'full_name' => ['required', 'string', 'min:2', 'max:100'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => [
-                'required',
-                'string',
-                'min:8',
-                'max:64',
-                function (string $attribute, mixed $value, Closure $fail) {
-                    if (is_string($value) && ! preg_match('/[A-Z]/', $value)) {
-                        $fail('Mật khẩu cần có ít nhất một chữ hoa.');
-                    }
-                },
-                function (string $attribute, mixed $value, Closure $fail) {
-                    if (is_string($value) && ! preg_match('/[0-9]/', $value)) {
-                        $fail('Mật khẩu cần có ít nhất một chữ số.');
-                    }
-                },
-            ],
+            'password' => PasswordPolicy::rules(),
             // Dùng "same" thay cho "confirmed" để lỗi gắn đúng vào ô xác nhận mật khẩu trên form
             'password_confirmation' => ['required', 'string', 'same:password'],
             'mssv' => ['nullable', 'string', 'max:50', 'unique:users,mssv'],
@@ -60,7 +45,7 @@ class RegisterRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        return PasswordPolicy::messages() + [
             'full_name.required' => 'Vui lòng nhập họ và tên.',
             'full_name.string' => 'Họ và tên không hợp lệ.',
             'full_name.min' => 'Họ và tên phải có ít nhất 2 ký tự.',
@@ -70,13 +55,6 @@ class RegisterRequest extends FormRequest
             'email.email' => 'Email không đúng định dạng.',
             'email.max' => 'Email không được vượt quá 255 ký tự.',
             'email.unique' => 'Email đã được sử dụng.',
-            'password.required' => 'Vui lòng nhập mật khẩu.',
-            'password.string' => 'Mật khẩu không hợp lệ.',
-            'password.min' => 'Mật khẩu phải có ít nhất 8 ký tự.',
-            'password.max' => 'Mật khẩu không được vượt quá 64 ký tự.',
-            'password_confirmation.required' => 'Vui lòng nhập lại mật khẩu.',
-            'password_confirmation.string' => 'Mật khẩu xác nhận không hợp lệ.',
-            'password_confirmation.same' => 'Mật khẩu xác nhận không khớp.',
             'mssv.string' => 'Mã số sinh viên không hợp lệ.',
             'mssv.max' => 'Mã số sinh viên không được vượt quá 50 ký tự.',
             'mssv.unique' => 'Mã số sinh viên đã được sử dụng.',

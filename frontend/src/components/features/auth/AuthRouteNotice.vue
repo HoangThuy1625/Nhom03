@@ -10,6 +10,12 @@ const authStore = useAuthStore()
 
 // Thông báo vì sao sinh viên được đưa tới trang đăng nhập
 const notice = computed(() => {
+  if (route.query.reason === 'password_reset') {
+    return {
+      tone: 'success',
+      text: 'Mật khẩu đã được đặt lại. Vui lòng đăng nhập bằng mật khẩu mới.',
+    }
+  }
   if (route.query.reason === 'session_expired') {
     return { tone: 'warning', text: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' }
   }

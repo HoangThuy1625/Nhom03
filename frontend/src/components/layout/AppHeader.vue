@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
+import { useAuthStore } from '@/stores/auth'
 
 import BrandLogo from './BrandLogo.vue'
 import UserMenu from './UserMenu.vue'
@@ -15,6 +16,7 @@ const emit = defineEmits(['open-nav'])
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const searchQuery = ref('')
 
 // Tìm kiếm trong tài liệu của sinh viên; trang Tài liệu xử lý tham số q ở Sprint 3
@@ -43,14 +45,14 @@ function submitSearch() {
           <MaterialIcon name="menu" :size="24" />
         </button>
 
-        <BrandLogo :to="{ name: 'dashboard' }" size="sm" />
+        <BrandLogo :to="authStore.homeRoute" size="sm" />
 
         <nav
           class="hidden items-center gap-space-xs rounded-lg bg-surface-container-low px-space-sm py-space-xs font-label-md text-label-md text-on-surface-variant xl:flex"
           aria-label="Breadcrumb"
         >
-          <MaterialIcon name="school" :size="16" />
-          <span>Không gian học tập</span>
+          <MaterialIcon :name="authStore.isAdmin ? 'admin_panel_settings' : 'school'" :size="16" />
+          <span>{{ authStore.isAdmin ? 'Khu vực quản trị' : 'Không gian học tập' }}</span>
           <MaterialIcon name="chevron_right" :size="14" class="text-outline" />
           <span class="font-semibold text-on-surface" aria-current="page">
             {{ route.meta.title }}
@@ -58,7 +60,9 @@ function submitSearch() {
         </nav>
       </div>
 
+      <!-- Tìm kiếm tài liệu và nút Hỏi AI chỉ dành cho sinh viên -->
       <form
+        v-if="authStore.isStudent"
         class="mx-space-sm hidden max-w-xl flex-1 md:block"
         role="search"
         @submit.prevent="submitSearch"
@@ -82,6 +86,7 @@ function submitSearch() {
 
       <div class="flex shrink-0 items-center gap-space-sm">
         <RouterLink
+          v-if="authStore.isStudent"
           :to="{ name: 'chat' }"
           class="flex items-center gap-space-xs rounded-xl bg-primary px-space-md py-space-xs text-on-primary shadow-tier-2 transition-all hover:bg-primary-container"
         >

@@ -1,9 +1,10 @@
 import { useAuthStore } from '@/stores/auth'
-import { getSafeRedirect } from '@/utils/redirect'
+import { isRouteAllowedForRole, resolvePostLoginTarget } from '@/utils/roles'
 
 /**
  * - requiresAuth: chỉ vào được khi server đã xác nhận phiên; nếu không → /login?redirect=...
- * - guestOnly: sinh viên đã đăng nhập được chuyển về /dashboard (hoặc trang redirect hợp lệ)
+ * - meta.role: sai vai trò → trang 403 (không lộ nội dung trang). Backend vẫn kiểm tra quyền ở mọi API.
+ * - guestOnly: người đã đăng nhập được chuyển về trang redirect hợp lệ hoặc trang chính theo vai trò
  */
 export function installAuthGuard(router) {
   router.beforeEach(async (to) => {
@@ -17,8 +18,12 @@ export function installAuthGuard(router) {
       return { name: 'login', query: { redirect: to.fullPath } }
     }
 
+    if (to.meta.requiresAuth && !isRouteAllowedForRole(to, authStore.role)) {
+      return { name: 'forbidden', replace: true }
+    }
+
     if (to.meta.guestOnly && authStore.isAuthenticated) {
-      return getSafeRedirect(to.query.redirect) ?? { name: 'dashboard' }
+      return resolvePostLoginTarget(router, to.query.redirect, authStore.role)
     }
 
     return true

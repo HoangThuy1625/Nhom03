@@ -3,16 +3,18 @@ import { defineStore } from 'pinia'
 
 import * as authService from '@/services/authService'
 import { hasSessionCookie } from '@/services/http'
+import { homeRouteFor } from '@/utils/roles'
 
 /**
- * Trạng thái phiên đăng nhập của sinh viên.
+ * Trạng thái phiên đăng nhập (sinh viên hoặc quản trị viên).
  *
  * status:
  *  - 'unknown'       chưa kiểm tra phiên với server
  *  - 'authenticated' server đã xác nhận phiên (GET /auth/me hoặc đăng nhập/đăng ký thành công)
  *  - 'guest'         chưa đăng nhập, phiên hết hạn hoặc không kiểm tra được với server
  *
- * user = { id, fullName, email } – chỉ lấy từ phản hồi của server.
+ * user = { id, fullName, email, role } – chỉ lấy từ phản hồi của server. role ('student' | 'admin') chỉ dùng
+ * để điều hướng giao diện; mọi API vẫn được backend kiểm tra quyền.
  * Chỉ dữ liệu do server trả về mới chuyển trạng thái sang 'authenticated'. Store không lưu
  * mật khẩu, không lưu token và không ghi gì vào localStorage – tải lại trang sẽ hỏi lại server.
  */
@@ -23,13 +25,18 @@ export const useAuthStore = defineStore('auth', () => {
   const sessionCheckFailed = ref(false)
 
   const isAuthenticated = computed(() => status.value === 'authenticated' && user.value !== null)
+  const role = computed(() => (isAuthenticated.value ? user.value.role : null))
+  const isAdmin = computed(() => role.value === 'admin')
+  const isStudent = computed(() => role.value === 'student')
+  /** Trang chính sau đăng nhập theo vai trò */
+  const homeRoute = computed(() => homeRouteFor(role.value))
 
   let sessionCheck = null
   /** 'guest' đã được server xác nhận (401 hoặc vừa đăng xuất), không chỉ suy ra từ việc thiếu cookie */
   let guestConfirmedByServer = false
 
-  function setAuthenticatedUser(student) {
-    user.value = student
+  function setAuthenticatedUser(authenticatedUser) {
+    user.value = authenticatedUser
     status.value = 'authenticated'
     sessionCheckFailed.value = false
   }
@@ -95,6 +102,10 @@ export const useAuthStore = defineStore('auth', () => {
     status,
     sessionCheckFailed,
     isAuthenticated,
+    role,
+    isAdmin,
+    isStudent,
+    homeRoute,
     ensureSession,
     login,
     register,

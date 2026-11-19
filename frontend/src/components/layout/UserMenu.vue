@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import { useAuthStore } from '@/stores/auth'
+import { ROLE_LABELS } from '@/utils/roles'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -12,7 +13,8 @@ const isOpen = ref(false)
 const rootRef = ref(null)
 
 // Thông tin do server trả về sau khi xác thực (route này chỉ vào được khi đã đăng nhập)
-const displayName = computed(() => authStore.user?.fullName || 'Sinh viên')
+const roleLabel = computed(() => ROLE_LABELS[authStore.role] ?? '')
+const displayName = computed(() => authStore.user?.fullName || roleLabel.value || 'Tài khoản')
 const email = computed(() => authStore.user?.email ?? '')
 
 function onDocumentClick(event) {
@@ -78,6 +80,12 @@ onBeforeUnmount(() => {
         <div class="border-b border-outline-variant/30 px-space-sm py-space-sm">
           <p class="truncate font-label-lg text-label-lg text-on-surface">{{ displayName }}</p>
           <p class="truncate font-body-sm text-body-sm text-on-surface-variant">{{ email }}</p>
+          <p
+            v-if="roleLabel"
+            class="mt-1 inline-flex rounded-full bg-secondary-fixed px-space-sm py-0.5 font-label-sm text-label-sm text-on-secondary-fixed-variant"
+          >
+            {{ roleLabel }}
+          </p>
         </div>
         <button
           type="button"
