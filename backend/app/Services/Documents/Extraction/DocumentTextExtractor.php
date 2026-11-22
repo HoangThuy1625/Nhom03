@@ -73,18 +73,16 @@ class DocumentTextExtractor
     }
 
     /**
-     * Đường dẫn tuyệt đối trên disk private. Chỉ chấp nhận tệp nằm trong thư mục của chính chủ sở hữu
-     * (giống điều kiện khi xóa tài liệu); không bao giờ trả đường dẫn này ra ngoài.
+     * Đường dẫn tuyệt đối trên disk private. Chỉ chấp nhận tệp nằm trong thư mục được phép của tài liệu:
+     * documents/{user_id} với tài liệu cá nhân (giống điều kiện khi xóa), course-materials/{course_id} với học liệu
+     * khóa học (F1). Không bao giờ trả đường dẫn này ra ngoài.
      */
     private function absolutePath(Document $document): string
     {
         $relativePath = (string) $document->file_path;
-        $ownDirectory = Document::storageDirectoryFor($document->user_id).'/';
         $disk = Storage::disk(Document::STORAGE_DISK);
 
-        if (! str_starts_with($relativePath, $ownDirectory)
-            || str_contains($relativePath, '..')
-            || ! $disk->exists($relativePath)) {
+        if (! $document->isStoredInOwnDirectory() || ! $disk->exists($relativePath)) {
             throw DocumentExtractionException::fileMissing();
         }
 
