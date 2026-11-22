@@ -1,6 +1,8 @@
 # ERD v2.2 – Trạng thái database và kế hoạch migration
 
-> Cập nhật: 22/11/2026 (P0.2a đã chạy trên `eduai_lms`) · Trước đó: 20/11/2026 (review – mục 1.3; chốt D1, D2,
+> Cập nhật: 23/11/2026 (đồng bộ với implementation P0.2b: 4.2.1, 4.2.2 mới – thứ tự khóa và kiểm thử race
+> condition RC1–RC9, 4.3, 4.3.1, 7, 12) · 23/11/2026 (điều kiện 8 mục 4.2, F9, 4.4, 4.5: `5 ≤ question_count ≤ 20`,
+> mọi câu hỏi phải hợp lệ) · 22/11/2026 (P0.2a đã chạy trên `eduai_lms`) · Trước đó: 20/11/2026 (review – mục 1.3; chốt D1, D2,
 > C1–C3 – mục 1.4) · ERD: `plantuml_export.puml` (v2.2) · Bản v2.1: lịch sử Git, commit `35e81c5`
 > · Bản gốc trước v2: `plantuml_export.v1-before-update.puml`
 >
@@ -10,8 +12,10 @@
 > qua 171/171 phép kiểm chứng. Dữ liệu: `users` = 2 dòng (đều `student`, chưa có admin); 6 bảng mới của P0.2a và mọi
 > bảng nghiệp vụ khác = 0 dòng. Chi tiết: mục 3.1.
 >
-> **P0.2a mới hoàn thành phần schema/migration.** Chưa có model, policy, API hay giao diện khóa học (P0.2b trở đi);
-> các phần ghi `[P0.3]` / `<<… P0.3+>>` vẫn là THIẾT KẾ, chưa có migration. Sơ đồ chưa render được bằng PlantUML trên
+> **P0.2a (schema/migration) đã commit `ac71a08`. P0.2b (model, policy, service, API admin và sinh viên cho khóa học,
+> học liệu, quiz khóa học, đăng ký) đã triển khai và kiểm thử** (PHPUnit 588/588; race condition RC1–RC9 trên MySQL
+> `eduai_lms_test` – mục 4.2.2), chưa có giao diện khóa học. Các phần ghi `[P0.3]` / `<<… P0.3+>>` vẫn là THIẾT KẾ,
+> chưa có migration. Sơ đồ chưa render được bằng PlantUML trên
 > máy này (không có Java/PlantUML); cú pháp, alias và quan hệ được kiểm tra bằng script.
 >
 > Cùng MySQL server còn database của các dự án khác: mọi lệnh migration chỉ được chạy trên `eduai_lms` (hoặc
@@ -44,7 +48,7 @@
 | F6 | Vòng đời khóa học | `draft`/`published`; cho phép gỡ công bố; người đã đăng ký vẫn truy cập; không nhận đăng ký mới; soft delete chỉ khi chưa có enrollment; sửa khóa học published không được làm mất điều kiện công bố | Mục 4.1, 4.2 |
 | F7 | Lịch sử trạng thái khóa học | Bảng `course_status_histories` append-only | Mục 4.1 |
 | F8 | Tích hợp AI | Gọi đồng bộ, timeout 60 giây, rate limit, key/model từ cấu hình, `503 ai_not_configured`, không tạo quiz giả, dùng Laravel HTTP Client | Mục 5 |
-| F9 | Quy tắc quiz | 5–20 câu/quiz; 4 lựa chọn A–D; 1 đáp án đúng; có giải thích; quiz bắt buộc ≥ 5 câu hợp lệ; `choices_json` JSON; `correct_answer` = key | `quizzes.question_count`, `questions` (mục 4.5) |
+| F9 | Quy tắc quiz | 5–20 câu/quiz (`5 ≤ question_count ≤ 20`); 4 lựa chọn A–D; 1 đáp án đúng; có giải thích; quiz bắt buộc: **mọi** câu hỏi đều hợp lệ (`validCount === question_count === actualQuestionCount`, chốt 23/11/2026 – phương án B); `choices_json` JSON; `correct_answer` = key | `quizzes.question_count`, `questions` (mục 4.5) |
 | F10 | Quiz ↔ khóa học | Một quiz khóa học chỉ thuộc một khóa học | `course_quizzes` UNIQUE(`quiz_id`) |
 | F11 | Ràng buộc | MySQL CHECK + validation backend; SQLite test kiểm tra quy tắc tương đương | Mục 8 |
 | F12 | DB kiểm thử MySQL | `eduai_lms_test` – **không tự tạo**, cần duyệt riêng; không chạy integration test trên `eduai_lms` | Mục 8.3 |
@@ -179,7 +183,9 @@ request công bố/sửa đồng thời không vượt điều kiện. Không c�
    `deleted_at IS NULL`.
 6. Có ít nhất **một** `course_quizzes.is_required = true`, và **mọi** quiz bắt buộc:
 7. có `scope = 'course'`, `generated_by_ai = true`, `review_status = 'approved'`, `deleted_at IS NULL`;
-8. có `question_count ≥ 5` **và** số câu hỏi hợp lệ thực tế ≥ 5 (cấu trúc `choices_json`, `correct_answer` A–D, `explanation`);
+8. có `5 ≤ question_count ≤ 20` (backend tự kiểm tra, không dựa vào CHECK MySQL) **và**
+   `validCount === question_count === actualQuestionCount`: số câu thực tế bằng `question_count` và **mọi** câu đều
+   hợp lệ theo mục 4.5 – chỉ một câu không hợp lệ là quiz không đạt (chốt 23/11/2026 – phương án B);
 9. có `quizzes.document_id` thuộc `course_documents` của **chính** khóa học đó, liên kết đang dùng
    (`retired_at IS NULL`) và tài liệu nguồn chưa bị soft delete.
 
@@ -200,13 +206,54 @@ Từ khi khóa học có **enrollment đầu tiên** (bất kể khóa học đa
 | Quiz bắt buộc | Không soft delete quiz; không xóa dòng `course_quizzes` của nó; không đổi `quizzes.document_id` của nó; không ngừng sử dụng tài liệu nguồn của nó (4.3.1) |
 | Dòng liên kết của quiz bắt buộc | Không đổi `course_quizzes.course_id` (chuyển quiz sang khóa học khác) hay `course_quizzes.quiz_id` (thay quiz bắt buộc bằng quiz khác qua việc sửa dòng liên kết) |
 | `course_completion_requirements` | Không đổi `min_final_score`, `required_learning_material_percent`, `video_watch_threshold_percent`; không xóa |
+| Dòng liên kết của quiz **không bắt buộc** | Không gỡ (DELETE `course_quizzes`) – chốt sau P0.2b-4 (23/11/2026) |
+| Liên kết học liệu | Không **gắn học liệu đã có** (`POST …/materials/attach`); không gỡ hẳn liên kết (DELETE `course_documents`, mục 4.3.1) |
 
 Vẫn được phép (không đổi điều kiện cấp chứng chỉ): sửa `title`, `description`, `level`, ảnh bìa; thêm quiz **không bắt
-buộc** đã duyệt; thêm/sắp xếp học liệu; ngừng sử dụng học liệu theo 4.3.1; gỡ công bố/công bố lại.
+buộc** đã duyệt; **tải lên** học liệu mới (`POST …/materials`) và **sắp xếp** học liệu/quiz (`sort_order`); ngừng sử dụng
+học liệu theo 4.3.1; gỡ công bố/công bố lại.
 
 Chống race condition: tạo enrollment (4.6) và mọi thao tác ở bảng trên đều chạy trong transaction có
 `lockForUpdate` trên dòng `courses`, rồi mới kiểm tra `EXISTS enrollments` → không thể vừa đăng ký vừa đổi quiz bắt
-buộc cùng lúc. Không thêm cột/bảng: trạng thái "đã khóa" suy ra từ việc có enrollment.
+buộc cùng lúc. Không thêm cột/bảng: trạng thái "đã khóa" suy ra từ việc có enrollment. Thứ tự khóa đầy đủ và kết quả
+kiểm thử trên MySQL: mục 4.2.2.
+
+### 4.2.2 Thứ tự khóa và kiểm thử race condition (P0.2b – RC1–RC9)
+Mọi thao tác thay đổi cấu trúc khóa học, đăng ký, công bố/gỡ công bố chạy trong **một transaction** và khóa theo thứ tự:
+
+```
+courses (lockForUpdate, CourseStructureGuard) → dòng liên kết của chính khóa học (course_documents / course_quizzes)
+  → documents (lockForUpdate) → quizzes
+```
+
+- Tạo enrollment khóa dòng `courses` trước, sau đó mới kiểm tra lại `published` và enrollment hiện có; trùng
+  UNIQUE(`user_id`, `course_id`) → đọc lại enrollment (200).
+- Gắn học liệu đã có: `courses` (khóa học đích) → `documents`. Gắn quiz: `courses` → `quizzes`; UNIQUE(`quiz_id`) là
+  lớp chặn cuối (409).
+- **Đọc có khóa sau khi chờ khóa bảng khác:** MySQL mặc định REPEATABLE READ – phép đọc thường dùng read view tạo từ
+  phép đọc thường đầu tiên của transaction. Phép kiểm tra chạy **sau** khi đã chờ khóa một dòng của bảng khác phải là
+  **đọc có khóa** (`sharedLock`/`lockForUpdate` → luôn đọc bản commit mới nhất) nếu kết quả quyết định việc ghi và không
+  có ràng buộc UNIQUE thay thế. Áp dụng: gỡ hẳn liên kết học liệu (4.3.1) kiểm tra "tài liệu còn liên kết
+  `course_documents` nào / còn quiz tham chiếu (kể cả quiz đã xóa mềm)" bằng `… lock in share mode` sau khi khóa
+  `documents`. Phép khóa này chỉ khóa các mục của chính tài liệu trên chỉ mục `document_id` (và các dòng quiz tham chiếu
+  nó), chặn thêm liên kết mới tới tài liệu cho tới khi transaction kết thúc, không khóa tài liệu khác.
+
+Kiểm thử race condition trên MySQL `eduai_lms_test` (23/11/2026; hai tiến trình PHP, hai kết nối độc lập, gọi đúng service
+của ứng dụng; chờ khóa xác nhận qua `performance_schema.data_lock_waits`; dữ liệu thử có dấu riêng, đã dọn):
+
+| # | Kịch bản | Kết quả |
+|---|---|---|
+| RC1 | Hai lần đăng ký cùng sinh viên/khóa học | Đúng 1 enrollment; một bên 201, một bên nhận bản ghi cũ |
+| RC2 | Đăng ký và gỡ công bố đồng thời (hai thứ tự) | Đăng ký trước → hợp lệ; gỡ công bố trước → đăng ký 404 |
+| RC3 | Đăng ký và đổi `is_required` / điều kiện hoàn thành (hai thứ tự) | Không có thay đổi C2 nào commit sau khi đã có enrollment |
+| RC4 | Ngừng sử dụng đồng thời hai học liệu đang dùng cuối cùng | Có enrollment → chỉ một thành công; đối chứng không enrollment → cả hai |
+| RC5 | Gắn cùng một quiz vào hai khóa học | Đúng 1 liên kết; bên còn lại 409 (do UNIQUE `quiz_id`) |
+| RC6 | Gắn cùng một học liệu vào cùng khóa học | Đúng 1 liên kết; bên còn lại 409 |
+| RC7 | Một bên lỗi sau khi ghi, bên kia đang chờ | Rollback đầy đủ; bên chờ tạo bản ghi đúng |
+| RC8 | Gỡ tài liệu D khỏi khóa học A đồng thời gắn D vào khóa học B | **Phát hiện lỗi** trước khi sửa (D bị soft delete dù còn liên kết đang dùng ở B – do read view cũ); đạt sau khi chuyển sang đọc có khóa; chiều ngược lại: gắn bị từ chối (422) |
+| RC9 | Hai lần gỡ cùng tài liệu khỏi hai khóa học | 30/30 lượt không deadlock/timeout; tài liệu soft delete đúng một lần |
+
+SQLite (PHPUnit) không mô phỏng được read view/khóa dòng: lỗi RC8 chỉ tái hiện và kiểm chứng được trên MySQL.
 
 **Ghi nhận cho tương lai (chưa thiết kế, chưa duyệt):** nhu cầu thay đổi chương trình học sau khi đã có người học
 cần cơ chế **phiên bản khóa học** (versioning). Không triển khai trong P0.2/P0.3; hiện tại muốn đổi chương trình thì
@@ -219,7 +266,7 @@ tạo khóa học mới.
 | `user_id` | Sinh viên chủ sở hữu | Admin tải lên |
 | Ai truy cập | Chỉ chủ sở hữu | Admin; sinh viên có enrollment của khóa học chứa học liệu |
 | Gắn vào khóa học | **Không bao giờ** (backend chặn) | Qua `course_documents` |
-| Xóa | Chưa có quiz (kể cả quiz đã soft delete) hoặc dữ liệu liên quan → **xóa bản ghi + file vật lý**; đã có → **soft delete**, giữ file và dữ liệu lịch sử, ẩn khỏi danh sách | Không xóa vật lý. Soft delete **chỉ khi không còn dòng `course_documents` nào** trỏ tới (kể cả dòng đã ngừng sử dụng). Học liệu lỗi trong khóa học → ngừng sử dụng (4.3.1) |
+| Xóa | Chưa có quiz (kể cả quiz đã soft delete) hoặc dữ liệu liên quan → **xóa bản ghi + file vật lý**; đã có → **soft delete**, giữ file và dữ liệu lịch sử, ẩn khỏi danh sách | Không xóa vật lý, không xóa file. Khi gỡ liên kết (4.3.1), soft delete **chỉ khi không còn dòng `course_documents` nào** trỏ tới (kể cả dòng đã ngừng sử dụng) **và không còn quiz nào tham chiếu (kể cả quiz đã soft delete)**; kiểm tra bằng đọc có khóa (4.2.2). Học liệu lỗi trong khóa học → ngừng sử dụng (4.3.1) |
 
 - API tài liệu cá nhân phải lọc **cả** `user_id = người gọi` **và** `scope = 'personal'`, bỏ bản ghi đã soft delete.
 - "Dữ liệu liên quan" ở P0.2 là `quizzes`; từ P0.3 gồm thêm `study_activities`, `ai_recommendations`.
@@ -234,7 +281,9 @@ migration 3 – tạo bảng mới, vẫn đúng kế hoạch 9 migration), khô
 | Thao tác | Điều kiện | Kết quả |
 |---|---|---|
 | Ngừng sử dụng (retire) | Admin; bắt buộc lý do; liên kết đang dùng; không được ngừng sử dụng **học liệu đang dùng cuối cùng** khi khóa học `published` **hoặc đã có enrollment**; không được ngừng sử dụng **tài liệu nguồn của quiz bắt buộc** khi khóa học `published` hoặc đã có enrollment (mục 4.2, 4.2.1) | Đặt `retired_at = now()`, `retired_by`, `retired_reason`. **Một chiều** (không khôi phục; muốn dùng lại thì gắn học liệu mới) |
-| Gỡ hẳn liên kết (DELETE) | Khóa học **chưa có enrollment nào** | Xóa dòng `course_documents` (chưa phát sinh lịch sử) |
+| Gỡ hẳn liên kết (DELETE) | Khóa học **chưa có enrollment nào**; không phải tài liệu nguồn của quiz **bắt buộc** (mọi trạng thái); khóa học `published` → không gỡ học liệu đang dùng cuối cùng. Nguồn của quiz **không bắt buộc** vẫn được gỡ (kiểm tra nguồn khi gắn quiz/đặt bắt buộc – 4.4) | Xóa đúng dòng `course_documents` của khóa học này; tài liệu soft delete theo điều kiện 4.3; file giữ nguyên |
+| Tải lên học liệu mới (`POST …/materials`) | Admin; khóa học chưa xóa mềm; PDF/DOCX/PPTX/TXT ≤ 20 MB; được phép cả sau enrollment (4.2.1) | File trên disk private `course-materials/{course_id}/{uuid}.{ext}`; tạo `documents` (`scope = 'course'`, `material_type = 'document'`, `subject` theo khóa học) + `course_documents` trong một transaction |
+| Gắn học liệu đã có (`POST …/materials/attach`, P0.2b-3) | Admin; khóa học **chưa có enrollment** (4.2.1); `documents.scope = 'course'`, chưa soft delete, file hợp lệ (đúng `course-materials/{id}/`, là file thật trên disk); chưa gắn vào khóa học này | Chỉ tạo dòng `course_documents`; không tạo/sao chép/di chuyển tài liệu hay file, không đổi `user_id`, `scope`, `file_path`, `subject`. Tài liệu cá nhân/đã xóa/không tồn tại → 422 cùng một thông báo; đã gắn → 409 |
 | Thay thế học liệu lỗi | – | Tải học liệu mới, gắn vào khóa học, rồi ngừng sử dụng học liệu cũ |
 
 Quyền xem học liệu của một enrollment (backend, mọi API học liệu khóa học):
@@ -297,7 +346,7 @@ AI tạo xong ──▶ pending ──(admin duyệt)──▶ approved
   `WHERE review_status = 'pending'` để hai admin không duyệt/từ chối cùng lúc.
 - Duyệt: `reviewed_by`, `reviewed_at` bắt buộc; `review_note` tùy chọn. Từ chối: `review_note` bắt buộc (1–1000 ký tự).
 - Quiz bị từ chối được **giữ lại** làm lịch sử (không xóa), không hiển thị cho sinh viên, không thể bắt buộc.
-- Chỉ quiz `approved` có `question_count ≥ 5` mới được đặt `course_quizzes.is_required = true` (backend kiểm tra
+- Chỉ quiz `approved` đạt điều kiện 8 của mục 4.2 (`5 ≤ question_count ≤ 20`, mọi câu hợp lệ) mới được đặt `course_quizzes.is_required = true` (backend kiểm tra
   khi đặt cờ – MySQL không ràng buộc được giữa hai bảng). Vì `approved` là trạng thái cuối, quiz đã là bắt buộc
   không thể quay về `pending`/`rejected`; quiz đang bắt buộc không được soft delete.
 - Sau enrollment đầu tiên, `is_required` của mọi quiz trong khóa học bị khóa (4.2.1).
@@ -317,7 +366,19 @@ CHECK trên `quizzes`:
 | `chk_quizzes_course_ai` | `scope <> 'course' OR generated_by_ai = 1` |
 
 ### 4.5 Câu hỏi (F9)
-- Mỗi quiz 5–20 câu. `quizzes.question_count` là **dữ liệu do backend duy trì** (R2):
+- Mỗi quiz 5–20 câu: `5 ≤ question_count ≤ 20`, kiểm tra **ở backend** (SQLite và MySQL cho cùng kết quả; CHECK
+  MySQL chỉ là lớp bảo vệ thêm).
+- Quiz hợp lệ khi `validCount === question_count === actualQuestionCount` (`actualQuestionCount` = số dòng
+  `questions`, `validCount` = số câu đạt mọi tiêu chuẩn bên dưới). Một câu không hợp lệ → cả quiz không hợp lệ;
+  không lấy riêng các câu hợp lệ, không bỏ qua câu lỗi.
+- Tiêu chuẩn một câu hợp lệ:
+  - `content` không rỗng (sau khi bỏ khoảng trắng);
+  - `choices_json` là mảng đúng 4 phần tử, key đúng `A`, `B`, `C`, `D` theo thứ tự (chữ hoa, không thiếu, không thừa);
+  - `text` của từng lựa chọn không rỗng; 4 `text` không trùng nhau sau khi chuẩn hóa khoảng trắng (gộp khoảng trắng
+    liên tiếp, bỏ đầu/cuối) và so sánh không phân biệt hoa thường;
+  - `correct_answer` đúng một trong `A`, `B`, `C`, `D` (chữ hoa; chữ thường hoặc giá trị khác bị từ chối);
+  - `explanation` không rỗng.
+- `quizzes.question_count` là **dữ liệu do backend duy trì** (R2):
   - ghi trong **cùng transaction** với các dòng `questions`, bằng đúng số câu đã lưu;
   - không có API thêm/sửa/xóa câu hỏi, nên sau khi lưu số dòng không đổi;
   - backend kiểm tra lại `question_count = COUNT(questions)` khi duyệt quiz, khi đặt `is_required` và khi công bố
@@ -492,8 +553,8 @@ chức năng xóa tài khoản ngoài phạm vi.
 | Đối tượng | Admin | Student |
 |---|---|---|
 | Khóa học | CRUD (soft delete khi chưa có enrollment), công bố, gỡ công bố | Danh mục và chi tiết: chỉ `published`, chưa xóa; khóa học đã đăng ký: truy cập ở mọi trạng thái (trừ đã xóa). Draft/đã xóa/không đăng ký → **404** |
-| Học liệu khóa học | Tải lên, gắn, sắp xếp, trích xuất, ngừng sử dụng (4.3.1); gỡ liên kết/soft delete theo điều kiện mục 4.3 | Chỉ khi có enrollment của khóa học chứa học liệu và học liệu còn dùng hoặc ngừng sử dụng **sau** khi đăng ký |
-| Quiz khóa học | Yêu cầu AI tạo, xem toàn bộ (kể cả đáp án), duyệt/từ chối, đặt bắt buộc | P0.2: chỉ danh sách quiz `approved` của khóa học đã đăng ký; không có câu hỏi/đáp án/dữ liệu AI |
+| Học liệu khóa học | Tải lên, gắn học liệu đã có, sắp xếp, trích xuất, xem nội dung trích xuất, ngừng sử dụng (4.3.1); gỡ liên kết/soft delete theo điều kiện mục 4.3, 4.3.1 | Chỉ khi có enrollment của khóa học chứa học liệu và học liệu còn dùng hoặc ngừng sử dụng **sau** khi đăng ký: danh sách, thông tin, nội dung đã trích xuất. **P0.2b không có API tải hay xem file gốc** (quyết định F7 của P0.2b); xem file gốc trong trình duyệt (inline, ưu tiên PDF, phục vụ trích dẫn quiz) thuộc P0.3, qua backend + `CourseDocumentPolicy`, không dùng URL công khai hay URL có chữ ký |
+| Quiz khóa học | Yêu cầu AI tạo, xem toàn bộ (kể cả đáp án), duyệt/từ chối; gắn quiz vào khóa học, đặt/bỏ bắt buộc, sắp xếp, gỡ liên kết theo 4.2, 4.2.1, 4.4 | P0.2: chỉ danh sách quiz `approved` của khóa học đã đăng ký; không có câu hỏi/đáp án/dữ liệu AI |
 | Tài liệu và quiz cá nhân | **Không** truy cập | Chỉ chủ sở hữu |
 | Chứng chỉ (P0.3) | Thu hồi/khôi phục kèm lý do; chỉ xem các trường ở mục 4.8.1 (không có `final_score`, `learning_material_percent`, `file_path`) | Chỉ chứng chỉ của chính mình; `revoked` → không tải |
 | Enrollment, tiến độ, điểm, bài làm | Chỉ **số lượng** enrollment của từng khóa học (R5). **Không** có API trả danh sách enrollment, thông tin cá nhân, tiến độ, điểm hay bài làm của từng sinh viên | Chỉ của chính mình |
@@ -578,11 +639,11 @@ Các điểm của các lần review trước đã được chốt (mục 1.3, 1
 | `question_count` = số dòng `questions` | CHECK 5–20 (không đếm được bảng khác) | Ghi cùng transaction; không có API sửa câu hỏi; kiểm tra lại khi duyệt, đặt bắt buộc, công bố (4.5) | Ca lệch số câu bị từ chối |
 | `correct_answer` khớp `choices_json` | CHAR(1) + CHECK A–D chữ hoa (`COLLATE utf8mb4_bin`); JSON mảng (`JSON_TYPE = 'ARRAY'`) + `JSON_LENGTH = 4` | Kiểm tra 4 key A–D đúng thứ tự, text không rỗng/không trùng trước khi lưu | Phản hồi AI sai cấu trúc → 502, không lưu |
 | Quiz được duyệt trước khi `is_required = true` | Không biểu diễn được (hai bảng) | Kiểm tra khi đặt cờ và khi công bố; `approved` là trạng thái cuối (4.4) | Đặt bắt buộc cho quiz `pending`/`rejected` → 422 |
-| Học liệu không bị xóa khi có dữ liệu lịch sử | FK restrict `course_documents.document_id`, `quizzes.document_id`; CHECK retire | Chỉ gỡ liên kết khi khóa học chưa có enrollment; soft delete học liệu khóa học khi không còn liên kết; ngừng sử dụng thay cho gỡ (4.3, 4.3.1) | Gỡ liên kết khi đã có enrollment → 422; xóa vật lý bị FK chặn |
+| Học liệu không bị xóa khi có dữ liệu lịch sử | FK restrict `course_documents.document_id`, `quizzes.document_id`; CHECK retire | Chỉ gỡ liên kết khi khóa học chưa có enrollment; soft delete học liệu khóa học khi không còn liên kết và không còn quiz tham chiếu (đọc có khóa, 4.2.2); ngừng sử dụng thay cho gỡ (4.3, 4.3.1) | Gỡ liên kết khi đã có enrollment → 422; xóa vật lý bị FK chặn; RC8 (gỡ và gắn đồng thời) trên MySQL |
 | Enrollment cũ truy cập khi khóa học gỡ công bố | Enrollment không bị đổi khi gỡ công bố | Quyền truy cập dựa trên enrollment ở mọi trạng thái khóa học (trừ đã xóa – chỉ xóa được khi chưa có enrollment) (4.1, 7) | Gỡ công bố → người đã đăng ký vẫn 200, người chưa đăng ký 404, đăng ký mới bị từ chối |
 | Học lại không đổi điểm và chứng chỉ | UNIQUE(`user_id`, `course_id`), UNIQUE(`certificates.enrollment_id`) (P0.3) | Điểm/chứng chỉ chỉ dùng `official`; bài ôn tập là dòng mới (4.7) | P0.3: bài `practice` không đổi `final_score`, không cấp chứng chỉ |
 | `attempt_type` do backend xác định | CHECK `enrollment_id IS NOT NULL OR attempt_type = 'practice'` (P0.3) | Không có trong Form Request; xác định theo bảng R7 (4.7) | P0.3: gửi `attempt_type` từ client bị bỏ qua |
 | Admin không truy cập tiến độ/điểm cá nhân | – | Không có endpoint admin trả enrollment/tiến độ/điểm/bài làm từng sinh viên; chỉ số lượng enrollment; middleware `role:student` cho API học tập của sinh viên (7) | Admin gọi API tiến độ/bài làm của sinh viên → 403 |
 | Ngừng sử dụng học liệu không làm giảm tỷ lệ hoàn thành (C1) | `enrollment_document_progress` không bị xóa (FK restrict, P0.3) | Công thức D(E)/N(E) mục 4.3.2; không ngừng sử dụng học liệu đang dùng cuối cùng khi đã có enrollment | P0.3: ngừng sử dụng học liệu đã/chưa hoàn thành → tỷ lệ giữ nguyên/tăng; enrollment `completed` không đổi |
-| Điều kiện cấp chứng chỉ không đổi sau enrollment đầu tiên (C2) | – (không biểu diễn được bằng ràng buộc) | `lockForUpdate` trên `courses` + kiểm tra `EXISTS enrollments` cho đăng ký và mọi thay đổi bị khóa (4.2.1) | Đổi `is_required`/điều kiện hoàn thành, xóa quiz bắt buộc sau enrollment đầu tiên → 422 `course_structure_locked` |
+| Điều kiện cấp chứng chỉ không đổi sau enrollment đầu tiên (C2) | – (không biểu diễn được bằng ràng buộc) | `lockForUpdate` trên `courses` + kiểm tra `EXISTS enrollments` cho đăng ký và mọi thay đổi bị khóa (4.2.1, 4.2.2) | Đổi `is_required`/điều kiện hoàn thành, gỡ quiz (bắt buộc hoặc không), gắn học liệu đã có, gỡ liên kết học liệu sau enrollment đầu tiên → 422 `course_structure_locked`; RC2–RC4 trên MySQL |
 | Admin thu hồi chứng chỉ không thấy điểm (C3) | – | Resource admin liệt kê tường minh các trường mục 4.8.1 | P0.3: response thu hồi/khôi phục không chứa `final_score`, `learning_material_percent`, `file_path`; thiếu lý do → 422 |

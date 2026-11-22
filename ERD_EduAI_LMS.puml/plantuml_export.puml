@@ -514,7 +514,13 @@ note bottom of course_documents
   → người đăng ký mới không thấy; người đã đăng ký
     trước khi ngừng sử dụng vẫn truy cập; tiến độ giữ nguyên.
   Xóa liên kết (DELETE): chỉ khi khóa học CHƯA có
-  enrollment nào (chưa phát sinh lịch sử).
+  enrollment nào (chưa phát sinh lịch sử); không gỡ
+  nguồn của quiz bắt buộc; khóa học published: không gỡ
+  học liệu đang dùng cuối cùng.
+  Gắn học liệu ĐÃ CÓ vào khóa học khác (attach): chỉ khi
+  khóa học đích CHƯA có enrollment; chỉ tạo dòng liên
+  kết, giữ nguyên documents và file (không sao chép).
+  Tải lên học liệu mới và sắp xếp: được cả sau enrollment.
   Khóa học published HOẶC đã có enrollment: không ngừng
   sử dụng học liệu đang dùng cuối cùng hoặc tài liệu
   nguồn của quiz bắt buộc.
@@ -528,15 +534,24 @@ note bottom of course_quizzes
   một khóa học (F10).
   Chỉ gắn quiz scope = 'course' có documents nguồn
   nằm trong course_documents của CHÍNH khóa học đó.
-  is_required = true chỉ khi quiz review_status =
-  'approved' và question_count ≥ 5 (backend; 'approved'
-  là trạng thái cuối nên quiz bắt buộc không thể quay về
-  pending/rejected). Không soft delete quiz đang bắt buộc.
+  is_required = true chỉ khi quiz (backend kiểm tra):
+    scope = 'course', generated_by_ai = true,
+    review_status = 'approved';
+    5 ≤ question_count ≤ 20; số câu thực tế (số dòng
+    questions) = question_count; MỌI câu hỏi hợp lệ
+    (mục 4.5) – chỉ một câu không hợp lệ là không được
+    làm quiz bắt buộc:
+    validCount === question_count === actualQuestionCount.
+  'approved' là trạng thái cuối nên quiz bắt buộc không
+  thể quay về pending/rejected. Không soft delete quiz
+  đang bắt buộc.
   Khóa học published: không bỏ quiz bắt buộc cuối cùng.
   Từ enrollment ĐẦU TIÊN: khóa is_required của mọi dòng;
   với quiz bắt buộc: không xóa quiz/dòng liên kết, không
   đổi quizzes.document_id, không đổi course_id/quiz_id
   của dòng liên kết, không ngừng sử dụng tài liệu nguồn;
+  với quiz KHÔNG bắt buộc: cũng không gỡ dòng liên kết
+  (chỉ được thêm quiz không bắt buộc đã duyệt);
   không sửa/xóa course_completion_requirements
   (422 course_structure_locked; lockForUpdate courses).
   Đổi chương trình sau đó → phiên bản khóa học (tương lai).
@@ -586,10 +601,14 @@ note right of documents
   Xóa tài liệu cá nhân: chưa có quiz/dữ liệu liên quan
     → xóa bản ghi + file; đã có → soft delete, giữ file.
   Học liệu khóa học: không xóa vật lý; soft delete chỉ khi
-    không còn liên kết course_documents nào (học liệu lỗi
-    trong khóa học đã có enrollment → ngừng sử dụng ở
-    course_documents, không xóa).
-  file_path KHÔNG bao giờ trả về API.
+    không còn liên kết course_documents nào VÀ không còn
+    quiz tham chiếu (kể cả quiz đã soft delete) – kiểm tra
+    bằng đọc có khóa sau khi khóa dòng documents (RC8);
+    học liệu lỗi trong khóa học đã có enrollment → ngừng
+    sử dụng ở course_documents, không xóa.
+  file_path KHÔNG bao giờ trả về API. P0.2b: sinh viên
+    không có API tải/xem file gốc; xem inline (PDF) ở P0.3
+    qua backend + CourseDocumentPolicy.
   P0.3 (video): material_type = 'video' cần
     video_source; 'upload' → file_* + duration;
     'youtube' → video_url + duration, file_* = NULL.
