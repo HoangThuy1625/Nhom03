@@ -2,20 +2,30 @@
 
 ' ==========================================================================================
 ' ERD – HỆ THỐNG HỖ TRỢ HỌC TẬP CÁ NHÂN HÓA ỨNG DỤNG AI (EduAI LMS)
-' Phiên bản 2.1 – chốt theo các quyết định đã phê duyệt (2 vai trò student/admin, khóa học, chứng chỉ,
-' theo dõi phiên xem video, tách điều kiện hoàn thành, bảo toàn dữ liệu lịch sử).
-' Bản gốc trước v2 được giữ tại: plantuml_export.v1-before-update.puml
+' Phiên bản 2.2 – bổ sung theo kiểm toán P0.2 và quyết định F1–F14 đã phê duyệt:
+'   quy trình AI tạo quiz → admin duyệt/từ chối, vòng đời khóa học draft/published + lịch sử trạng thái,
+'   phân biệt tài liệu cá nhân/khóa học, quy tắc câu hỏi (4 lựa chọn A–D, 5–20 câu/quiz),
+'   một quiz khóa học thuộc đúng một khóa học, đăng ký idempotent, học lại để ôn tập.
+'   Hoàn thiện sau review 20/11/2026 (R1–R9): ngừng sử dụng học liệu trong khóa học (course_documents.retired_*),
+'   question_count do backend duy trì, attempt_type do backend xác định.
+'   Chốt 20/11/2026 (D1, C1–C3): duyệt retired_*; tỷ lệ hoàn thành khi ngừng sử dụng học liệu; khóa quiz bắt buộc
+'   và điều kiện hoàn thành sau enrollment đầu tiên; phạm vi dữ liệu admin khi thu hồi chứng chỉ.
+' Bản v2.1 xem trong lịch sử Git (commit 35e81c5). Bản gốc trước v2: plantuml_export.v1-before-update.puml
 '
-' Nhãn trạng thái so với database hiện tại (đối chiếu từ 14 migration; MySQL tắt lúc cập nhật):
-'   <<đã có>>   bảng tồn tại, khớp thiết kế
-'   <<cần sửa>> bảng tồn tại nhưng cần migration bổ sung/sửa (cột/khóa ngoại ghi chú [MỚI] / [SỬA])
-'   <<mới>>     bảng chưa tồn tại – cần migration tạo mới
+' Nhãn trạng thái/giai đoạn (đối chiếu schema MySQL thật `eduai_lms` sau khi chạy P0.2a ngày 22/11/2026:
+' 23 migration – 9 migration P0.2a ở batch 5; 24 bảng; 16 CHECK ENFORCED):
+'   <<đã có>>       bảng tồn tại, khớp thiết kế
+'   <<sửa P0.2a>>   bảng có từ trước, ĐÃ SỬA bởi 9 migration P0.2a (cột/khóa ngoại ghi [P0.2a] đã tồn tại)
+'   <<mới P0.2a>>   bảng ĐÃ TẠO bởi 9 migration P0.2a (hiện chưa có dữ liệu)
+'   <<sửa P0.3+>>   bảng tồn tại, sửa ở giai đoạn sau (cột ghi [P0.3] chưa tồn tại)
+'   <<mới P0.3+>>   bảng chưa tồn tại, tạo ở giai đoạn sau
 ' Quy tắc xóa khóa ngoại ghi trong <<...>>: restrict = không cho xóa bản ghi cha khi còn bản ghi con;
 ' cascade = xóa theo; set null = đặt NULL. Không ghi = restrict.
-' CHƯA có migration nào cho các thay đổi này. Chi tiết: ERD_DATABASE_STATUS.md
+' CHECK = ràng buộc CHECK trên MySQL (≥ 8.0.16; máy hiện tại 8.4.3) + kiểm tra tương đương ở backend.
+' Phần P0.2a đã có migration và đã chạy; phần P0.3+ vẫn là thiết kế, CHƯA có migration. Chi tiết: ERD_DATABASE_STATUS.md
 ' ==========================================================================================
 
-title ERD - HỆ THỐNG HỖ TRỢ HỌC TẬP CÁ NHÂN HÓA ỨNG DỤNG AI (v2.1)
+title ERD - HỆ THỐNG HỖ TRỢ HỌC TẬP CÁ NHÂN HÓA ỨNG DỤNG AI (v2.2)
 
 hide methods
 skinparam defaultFontName Arial
@@ -29,13 +39,21 @@ skinparam entity<<đã có>> {
     BackgroundColor #EEF7EE
     BorderColor #3C8D3C
 }
-skinparam entity<<cần sửa>> {
+skinparam entity<<sửa P0.2a>> {
     BackgroundColor #FFF8E5
     BorderColor #C08A00
 }
-skinparam entity<<mới>> {
+skinparam entity<<mới P0.2a>> {
     BackgroundColor #EAF2FF
     BorderColor #2F6FD0
+}
+skinparam entity<<sửa P0.3+>> {
+    BackgroundColor #FBF4EC
+    BorderColor #A0785A
+}
+skinparam entity<<mới P0.3+>> {
+    BackgroundColor #F2F2F2
+    BorderColor #8A8A8A
 }
 
 ' ==========================================
@@ -45,7 +63,7 @@ skinparam entity<<mới>> {
 entity "NGƯỜI DÙNG\n(users)" as users <<đã có>> {
     * id : bigint <<PK>>
     --
-    role : enum('student','admin') = 'student'
+    role : enum('student','admin') = 'student'  (không mass-assign; đăng ký công khai luôn student)
     full_name : varchar(255)
     email : varchar(255) <<UK>>
     email_verified_at : timestamp <<nullable>>
@@ -63,62 +81,76 @@ entity "NGƯỜI DÙNG\n(users)" as users <<đã có>> {
 ' 2. KHÓA HỌC (admin quản lý)
 ' ==========================================
 
-entity "KHÓA HỌC\n(courses)" as courses <<mới>> {
+entity "KHÓA HỌC\n(courses)" as courses <<mới P0.2a>> {
     * id : bigint <<PK>>
     --
-    # created_by : bigint <<FK users, restrict>>
+    # created_by : bigint <<FK users, restrict>>  (admin tạo)
     title : varchar(255)
     description : text <<nullable>>
     subject : varchar(255)
     level : varchar(100) <<nullable>>
-    cover_image_path : varchar(255) <<nullable>>
+    cover_image_path : varchar(255) <<nullable, private>>
     status : enum('draft','published') = 'draft'
-    published_at : timestamp <<nullable>>
+    published_at : timestamp <<nullable>>  (lần công bố gần nhất)
     created_at / updated_at : timestamp
     deleted_at : timestamp <<nullable, soft delete>>
 }
 
-entity "HỌC LIỆU TRONG KHÓA HỌC\n(course_documents)" as course_documents <<mới>> {
+entity "LỊCH SỬ TRẠNG THÁI KHÓA HỌC\n(course_status_histories)" as course_status_histories <<mới P0.2a>> {
     * id : bigint <<PK>>
     --
     # course_id : bigint <<FK courses, restrict>>
-    # document_id : bigint <<FK documents, restrict>>
-    sort_order : integer = 0
-    created_at / updated_at : timestamp
+    # performed_by : bigint <<FK users, restrict>>  (admin thực hiện)
+    from_status : enum('draft','published') <<nullable>>  (NULL = tạo mới)
+    to_status : enum('draft','published')
+    reason : text <<nullable>>  (bắt buộc khi gỡ công bố)
+    performed_at : timestamp
 }
 
-entity "BÀI KIỂM TRA CỦA KHÓA HỌC\n(course_quizzes)" as course_quizzes <<mới>> {
+entity "HỌC LIỆU TRONG KHÓA HỌC\n(course_documents)" as course_documents <<mới P0.2a>> {
     * id : bigint <<PK>>
     --
     # course_id : bigint <<FK courses, restrict>>
-    # quiz_id : bigint <<FK quizzes, restrict>>
-    is_required : boolean = true
-    sort_order : integer = 0
+    # document_id : bigint <<FK documents, restrict>>  (chỉ documents.scope = 'course')
+    sort_order : integer unsigned = 0
+    retired_at : timestamp <<nullable>>  (ngừng sử dụng; NULL = đang dùng)
+    # retired_by : bigint <<FK users, nullable, no action ≈ restrict>>  (admin ngừng sử dụng; cột có CHECK)
+    retired_reason : text <<nullable>>  (bắt buộc khi ngừng sử dụng)
+    created_at / updated_at : timestamp  (created_at = thời điểm gắn vào khóa học)
+}
+
+entity "BÀI KIỂM TRA CỦA KHÓA HỌC\n(course_quizzes)" as course_quizzes <<mới P0.2a>> {
+    * id : bigint <<PK>>
+    --
+    # course_id : bigint <<FK courses, restrict>>
+    # quiz_id : bigint <<FK quizzes, UK, restrict>>  (một quiz chỉ thuộc một khóa học)
+    is_required : boolean = false  (chỉ true khi quiz đã approved)
+    sort_order : integer unsigned = 0
     created_at / updated_at : timestamp
 }
 
-entity "ĐIỀU KIỆN HOÀN THÀNH\n(course_completion_requirements)" as course_completion_requirements <<mới>> {
+entity "ĐIỀU KIỆN HOÀN THÀNH\n(course_completion_requirements)" as course_completion_requirements <<mới P0.2a>> {
     * id : bigint <<PK>>
     --
     # course_id : bigint <<FK courses, UK, restrict>>
-    min_final_score : decimal(5,2)
-    required_learning_material_percent : tinyint unsigned  (0–100)
-    video_watch_threshold_percent : tinyint unsigned  (1–100)
+    min_final_score : decimal(5,2)  CHECK 0.00–100.00
+    required_learning_material_percent : tinyint unsigned  CHECK 0–100
+    video_watch_threshold_percent : tinyint unsigned  CHECK 1–100
     created_at / updated_at : timestamp
 }
 
-entity "ĐĂNG KÝ KHÓA HỌC\n(enrollments)" as enrollments <<mới>> {
+entity "ĐĂNG KÝ KHÓA HỌC\n(enrollments)" as enrollments <<mới P0.2a>> {
     * id : bigint <<PK>>
     --
-    # user_id : bigint <<FK users, restrict>>
+    # user_id : bigint <<FK users, restrict>>  (chỉ student)
     # course_id : bigint <<FK courses, restrict>>
     status : enum('in_progress','completed') = 'in_progress'
     enrolled_at : timestamp
-    completed_at : timestamp <<nullable>>
+    completed_at : timestamp <<nullable>>  CHECK (completed ⇔ completed_at NOT NULL)
     created_at / updated_at : timestamp
 }
 
-entity "TIẾN ĐỘ HỌC LIỆU (TỔNG HỢP)\n(enrollment_document_progress)" as enrollment_document_progress <<mới>> {
+entity "TIẾN ĐỘ HỌC LIỆU (TỔNG HỢP)\n(enrollment_document_progress)" as enrollment_document_progress <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # enrollment_id : bigint <<FK enrollments, restrict>>
@@ -126,7 +158,7 @@ entity "TIẾN ĐỘ HỌC LIỆU (TỔNG HỢP)\n(enrollment_document_progress)
     last_position_seconds : integer unsigned <<nullable>>
     watched_seconds : integer unsigned = 0  (độ phủ không trùng)
     watched_segments : json <<nullable>>  (các đoạn đã gộp – dẫn xuất)
-    progress_percent : tinyint unsigned = 0
+    progress_percent : tinyint unsigned = 0  CHECK 0–100
     is_completed : boolean = false
     completion_method : enum('student_confirmation','watch_time') <<nullable>>
     completed_at : timestamp <<nullable>>
@@ -134,10 +166,10 @@ entity "TIẾN ĐỘ HỌC LIỆU (TỔNG HỢP)\n(enrollment_document_progress)
 }
 
 ' ==========================================
-' 3. THEO DÕI XEM VIDEO (máy chủ ghi nhận)
+' 3. THEO DÕI XEM VIDEO (máy chủ ghi nhận) – HOÃN SANG P0.3 (F4)
 ' ==========================================
 
-entity "PHIÊN XEM VIDEO\n(video_watch_sessions)" as video_watch_sessions <<mới>> {
+entity "PHIÊN XEM VIDEO\n(video_watch_sessions)" as video_watch_sessions <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # enrollment_id : bigint <<FK enrollments, restrict>>
@@ -154,7 +186,7 @@ entity "PHIÊN XEM VIDEO\n(video_watch_sessions)" as video_watch_sessions <<mớ
     created_at / updated_at : timestamp
 }
 
-entity "NHỊP BÁO XEM VIDEO\n(video_watch_heartbeats)" as video_watch_heartbeats <<mới>> {
+entity "NHỊP BÁO XEM VIDEO\n(video_watch_heartbeats)" as video_watch_heartbeats <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # session_id : bigint <<FK video_watch_sessions, restrict>>
@@ -174,73 +206,83 @@ entity "NHỊP BÁO XEM VIDEO\n(video_watch_heartbeats)" as video_watch_heartbea
 ' 4. HỌC LIỆU (TÀI LIỆU + VIDEO)
 ' ==========================================
 
-entity "HỌC LIỆU\n(documents)" as documents <<cần sửa>> {
+entity "HỌC LIỆU\n(documents)" as documents <<sửa P0.2a>> {
     * id : bigint <<PK>>
     --
-    # user_id : bigint <<FK users, restrict>>  [SỬA: cascade → restrict]  (người tải lên)
-    material_type : enum('document','video') = 'document'  [MỚI]
+    # user_id : bigint <<FK users, restrict>>  [P0.2a: cascade → restrict]  (người tải lên / chủ sở hữu)
+    scope : enum('personal','course') = 'personal'  [P0.2a]
+    material_type : enum('document','video') = 'document'  [P0.2a; P0.2 chỉ nhận 'document']
     title : varchar(255)
     subject : varchar(255)
-    file_path : varchar(255) <<nullable>>  [SỬA: NOT NULL → NULL]
-    original_name : varchar(255) <<nullable>>  [SỬA]
-    mime_type : varchar(150) <<nullable>>  [SỬA]
-    file_size : bigint unsigned <<nullable>>  [SỬA]
-    video_source : enum('upload','youtube') <<nullable>>  [MỚI]
-    video_url : varchar(500) <<nullable>>  [MỚI]
-    duration_seconds : integer unsigned <<nullable>>  [MỚI]
-    thumbnail_path : varchar(255) <<nullable>>  [MỚI]
+    file_path : varchar(255)  [P0.3: → nullable cho video YouTube]  (private, không trả API)
+    original_name : varchar(255)  [P0.3: → nullable]
+    mime_type : varchar(150)  [P0.3: → nullable]
+    file_size : bigint unsigned  [P0.3: → nullable]
+    video_source : enum('upload','youtube') <<nullable>>  [P0.3]
+    video_url : varchar(500) <<nullable>>  [P0.3]
+    duration_seconds : integer unsigned <<nullable>>  [P0.3]
+    thumbnail_path : varchar(255) <<nullable>>  [P0.3]
     content : longtext <<nullable>>
     summary_text : longtext <<nullable>>
     created_at / updated_at : timestamp
-    deleted_at : timestamp <<nullable, soft delete>>  [MỚI]
+    deleted_at : timestamp <<nullable, soft delete>>  [P0.2a]
 }
 
 ' ==========================================
 ' 5. KIỂM TRA VÀ LUYỆN TẬP
 ' ==========================================
 
-entity "BÀI KIỂM TRA\n(quizzes)" as quizzes <<cần sửa>> {
+entity "BÀI KIỂM TRA\n(quizzes)" as quizzes <<sửa P0.2a>> {
     * id : bigint <<PK>>
     --
-    # document_id : bigint <<FK documents, restrict>>  [SỬA: cascade → restrict]
-    # created_by : bigint <<FK users, restrict>>  [MỚI]
-    scope : enum('personal','course') = 'personal'  [MỚI]
+    # document_id : bigint <<FK documents, restrict>>  [P0.2a: cascade → restrict]  (tài liệu nguồn)
+    # created_by : bigint <<FK users, restrict>>  [P0.2a]  (NGƯỜI YÊU CẦU tạo, không phải AI)
+    scope : enum('personal','course') = 'personal'  [P0.2a]
     title : varchar(255)
+    question_count : tinyint unsigned  CHECK 5–20  [P0.2a]  (backend duy trì = số dòng questions)
+    generated_by_ai : boolean = true  [P0.2a]  (P0.2: mọi quiz đều do AI tạo)
+    ai_model : varchar(100) <<nullable>>  [P0.2a]  CHECK (generated_by_ai ⇒ NOT NULL)
+    generated_at : timestamp <<nullable>>  [P0.2a]  CHECK (generated_by_ai ⇒ NOT NULL)
+    review_status : enum('pending','approved','rejected') <<nullable>>  [P0.2a]
+    # reviewed_by : bigint <<FK users, nullable, no action ≈ restrict>>  [P0.2a]  (admin duyệt/từ chối; cột có CHECK)
+    reviewed_at : timestamp <<nullable>>  [P0.2a]
+    review_note : text <<nullable>>  [P0.2a]  (bắt buộc khi rejected)
     created_at / updated_at : timestamp
-    deleted_at : timestamp <<nullable, soft delete>>  [MỚI]
+    deleted_at : timestamp <<nullable, soft delete>>  [P0.2a]
 }
 
-entity "CÂU HỎI\n(questions)" as questions <<cần sửa>> {
+entity "CÂU HỎI\n(questions)" as questions <<sửa P0.2a>> {
     * id : bigint <<PK>>
     --
-    # quiz_id : bigint <<FK quizzes, restrict>>  [SỬA: cascade → restrict]
+    # quiz_id : bigint <<FK quizzes, restrict>>  [P0.2a: cascade → restrict]
     content : text
-    choices_json : json  [SỬA: varchar(255) → json]
-    correct_answer : varchar(255)
-    explanation : text <<nullable>>  [MỚI]
+    choices_json : json  [P0.2a: varchar(255) → json]  CHECK JSON_TYPE = 'ARRAY' AND JSON_LENGTH = 4
+    correct_answer : char(1)  [P0.2a: varchar(255) → char(1)]  CHECK COLLATE utf8mb4_bin IN ('A','B','C','D')
+    explanation : text  [P0.2a]  (bắt buộc)
     created_at / updated_at : timestamp
 }
 
-entity "BÀI LÀM\n(submissions)" as submissions <<cần sửa>> {
+entity "BÀI LÀM\n(submissions)" as submissions <<sửa P0.3+>> {
     * id : bigint <<PK>>
     --
-    # quiz_id : bigint <<FK quizzes, restrict>>  [SỬA: cascade → restrict]
-    # user_id : bigint <<FK users, restrict>>  [SỬA: cascade → restrict]
-    # enrollment_id : bigint <<FK enrollments, nullable, restrict>>  [MỚI]
-    score : decimal(5,2)  [SỬA: float → decimal(5,2)]
-    time_spent_seconds : integer
+    # quiz_id : bigint <<FK quizzes, restrict>>  [P0.3: cascade → restrict]
+    # user_id : bigint <<FK users, restrict>>  [P0.3: cascade → restrict]
+    # enrollment_id : bigint <<FK enrollments, nullable, restrict>>  [P0.3]
+    attempt_type : enum('official','practice')  [P0.3]  (không có mặc định – backend xác định)
+    score : decimal(5,2)  [P0.3: double → decimal(5,2)]  CHECK 0.00–100.00
+    time_spent_seconds : integer unsigned
     submitted_at : timestamp
-    created_at / updated_at : timestamp  [MỚI]
+    created_at / updated_at : timestamp  [P0.3]
 }
 
-entity "CÂU TRẢ LỜI\n(submission_answers)" as submission_answers <<mới>> {
+entity "CÂU TRẢ LỜI\n(submission_answers)" as submission_answers <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # submission_id : bigint <<FK submissions, restrict>>
     # question_id : bigint <<FK questions, restrict>>
-    selected_answer : varchar(255) <<nullable>>
+    selected_answer : char(1) <<nullable>>  CHECK IN ('A','B','C','D')
     is_correct : boolean
-    correct_answer_snapshot : varchar(255)
+    correct_answer_snapshot : char(1)
     created_at / updated_at : timestamp
 }
 
@@ -259,21 +301,21 @@ entity "LỘ TRÌNH HỌC\n(study_plans)" as study_plans <<đã có>> {
     created_at / updated_at : timestamp
 }
 
-entity "MỤC TIÊU HỌC TẬP\n(learning_goals)" as learning_goals <<cần sửa>> {
+entity "MỤC TIÊU HỌC TẬP\n(learning_goals)" as learning_goals <<sửa P0.3+>> {
     * id : bigint <<PK>>
     --
     # user_id : bigint <<FK users, cascade>>
-    # course_id : bigint <<FK courses, nullable, set null>>  [MỚI]
+    # course_id : bigint <<FK courses, nullable, set null>>  [P0.3]
     goal : varchar(255)
-    weekly_study_minutes : integer <<nullable>>  [MỚI]
-    weekly_quiz_count : integer <<nullable>>  [MỚI]
+    weekly_study_minutes : integer <<nullable>>  [P0.3]
+    weekly_quiz_count : integer <<nullable>>  [P0.3]
     start_date : date
     end_date : date
     status : enum('in_progress','done','cancelled') = 'in_progress'
     created_at / updated_at : timestamp
 }
 
-entity "HOẠT ĐỘNG HỌC TẬP\n(study_activities)" as study_activities <<mới>> {
+entity "HOẠT ĐỘNG HỌC TẬP\n(study_activities)" as study_activities <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # user_id : bigint <<FK users, cascade>>
@@ -284,7 +326,7 @@ entity "HOẠT ĐỘNG HỌC TẬP\n(study_activities)" as study_activities <<m�
     created_at : timestamp
 }
 
-entity "CẢNH BÁO HỌC TẬP\n(learning_alerts)" as learning_alerts <<mới>> {
+entity "CẢNH BÁO HỌC TẬP\n(learning_alerts)" as learning_alerts <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # user_id : bigint <<FK users, cascade>>
@@ -295,40 +337,40 @@ entity "CẢNH BÁO HỌC TẬP\n(learning_alerts)" as learning_alerts <<mới>>
     created_at : timestamp
 }
 
-entity "GỢI Ý TỪ AI\n(ai_recommendations)" as ai_recommendations <<cần sửa>> {
+entity "GỢI Ý TỪ AI\n(ai_recommendations)" as ai_recommendations <<sửa P0.3+>> {
     * id : bigint <<PK>>
     --
     # user_id : bigint <<FK users, cascade>>
-    # document_id : bigint <<FK documents, nullable, set null>>  [SỬA: NOT NULL, cascade → NULL, set null]
-    # submission_id : bigint <<FK submissions, nullable, set null>>  [MỚI]
+    # document_id : bigint <<FK documents, nullable, set null>>  [P0.3: NOT NULL, cascade → NULL, set null]
+    # submission_id : bigint <<FK submissions, nullable, set null>>  [P0.3]
     content : text
     reason : text
     created_at : timestamp
 }
 
-entity "CUỘC TRÒ CHUYỆN AI\n(ai_conversations)" as ai_conversations <<cần sửa>> {
+entity "CUỘC TRÒ CHUYỆN AI\n(ai_conversations)" as ai_conversations <<sửa P0.3+>> {
     * id : bigint <<PK>>
     --
     # user_id : bigint <<FK users, cascade>>
     title : varchar(255)
     started_at : timestamp
-    created_at : timestamp  [MỚI]
+    created_at : timestamp  [P0.3]
 }
 
-entity "TIN NHẮN AI\n(ai_messages)" as ai_messages <<cần sửa>> {
+entity "TIN NHẮN AI\n(ai_messages)" as ai_messages <<sửa P0.3+>> {
     * id : bigint <<PK>>
     --
     # conversation_id : bigint <<FK ai_conversations, cascade>>
     role : enum('user','assistant')
-    content : longtext  [SỬA: text → longtext]
+    content : longtext  [P0.3: text → longtext]
     created_at : timestamp
 }
 
 ' ==========================================
-' 7. CHỨNG CHỈ
+' 7. CHỨNG CHỈ – P0.3+
 ' ==========================================
 
-entity "CHỨNG CHỈ\n(certificates)" as certificates <<mới>> {
+entity "CHỨNG CHỈ\n(certificates)" as certificates <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # enrollment_id : bigint <<FK enrollments, UK, restrict>>
@@ -346,7 +388,7 @@ entity "CHỨNG CHỈ\n(certificates)" as certificates <<mới>> {
     created_at / updated_at : timestamp
 }
 
-entity "LỊCH SỬ TRẠNG THÁI CHỨNG CHỈ\n(certificate_status_histories)" as certificate_status_histories <<mới>> {
+entity "LỊCH SỬ TRẠNG THÁI CHỨNG CHỈ\n(certificate_status_histories)" as certificate_status_histories <<mới P0.3+>> {
     * id : bigint <<PK>>
     --
     # certificate_id : bigint <<FK certificates, restrict>>
@@ -366,35 +408,39 @@ entity "LỊCH SỬ TRẠNG THÁI CHỨNG CHỈ\n(certificate_status_histories)"
 users ||--o{ courses : "admin tạo"
 users ||--o{ enrollments : "đăng ký"
 courses ||--o{ enrollments : "có"
+courses ||--o{ course_status_histories : "lịch sử"
+users ||--o{ course_status_histories : "thực hiện"
 
 ' Khóa học, học liệu, bài kiểm tra
 courses ||--o{ course_documents : "gồm"
-documents ||--o{ course_documents : "thuộc"
+users |o--o{ course_documents : "ngừng sử dụng"
+documents ||--o{ course_documents : "thuộc (scope = course)"
 courses ||--o{ course_quizzes : "gồm"
-quizzes ||--o{ course_quizzes : "thuộc (scope = course)"
+quizzes ||--o| course_quizzes : "thuộc tối đa 1 khóa học (scope = course)"
 courses ||--o| course_completion_requirements : "quy định"
 
-' Tiến độ học liệu trong lượt đăng ký
+' Tiến độ học liệu trong lượt đăng ký (P0.3)
 enrollments ||--o{ enrollment_document_progress : "tổng hợp"
 documents ||--o{ enrollment_document_progress : "được học"
 
-' Phiên xem video
+' Phiên xem video (P0.3)
 enrollments ||--o{ video_watch_sessions : "xem"
 documents ||--o{ video_watch_sessions : "video"
 video_watch_sessions ||--o{ video_watch_heartbeats : "ghi nhận"
 
 ' Người dùng và học liệu
-users ||--o{ documents : "tải lên"
+users ||--o{ documents : "tải lên / sở hữu"
 
 ' Học liệu, bài kiểm tra, câu hỏi
-documents ||--o{ quizzes : "sinh ra"
-users ||--o{ quizzes : "tạo"
-quizzes ||--o{ questions : "gồm"
+documents ||--o{ quizzes : "là nguồn của"
+users ||--o{ quizzes : "yêu cầu tạo"
+users |o--o{ quizzes : "duyệt / từ chối"
+quizzes ||--|{ questions : "gồm 5–20"
 
-' Bài làm
+' Bài làm (P0.3)
 quizzes ||--o{ submissions : "được nộp"
 users ||--o{ submissions : "làm bài"
-enrollments |o--o{ submissions : "tính cho khóa học"
+enrollments |o--o{ submissions : "official / practice"
 submissions ||--o{ submission_answers : "gồm"
 questions ||--o{ submission_answers : "được trả lời"
 
@@ -412,7 +458,7 @@ submissions |o--o{ ai_recommendations : "dựa trên kết quả"
 users ||--o{ ai_conversations : "bắt đầu"
 ai_conversations ||--o{ ai_messages : "chứa"
 
-' Chứng chỉ
+' Chứng chỉ (P0.3)
 enrollments ||--o| certificates : "đạt được (tối đa 1)"
 users ||--o{ certificates : "sở hữu"
 courses ||--o{ certificates : "cấp"
@@ -423,142 +469,212 @@ users |o--o{ certificate_status_histories : "thực hiện"
 ' RÀNG BUỘC VÀ GHI CHÚ NGHIỆP VỤ
 ' ==========================================
 
+note bottom of courses
+  status: draft / published. Gỡ công bố (published → draft)
+  được phép, bắt buộc lý do; sinh viên đã đăng ký
+  (kể cả đã hoàn thành) vẫn truy cập; không nhận đăng ký mới.
+  Công bố: kiểm tra điều kiện trong transaction,
+  khóa bản ghi khóa học (SELECT ... FOR UPDATE), không có
+  tham số bỏ qua; lỗi → 422 course_not_publishable.
+  CHECK: status = 'published' ⇒ published_at NOT NULL.
+  Soft delete CHỈ khi chưa có enrollment (backend).
+end note
+
+note bottom of course_status_histories
+  Chỉ thêm, không sửa/xóa (append-only, không có
+  updated_at, không có API sửa/xóa).
+  Ghi khi: tạo (NULL → draft), công bố (draft → published),
+  gỡ công bố (published → draft).
+  CHECK: from_status IS NULL OR from_status <> to_status;
+  CHECK: NOT (from_status = 'published' AND to_status =
+  'draft') OR reason IS NOT NULL.
+end note
+
 note bottom of enrollments
-  UNIQUE(user_id, course_id): mỗi sinh viên đăng ký
-  một khóa học một lần.
+  UNIQUE(user_id, course_id): đăng ký idempotent –
+  đăng ký lại trả enrollment hiện có (HTTP 200).
   UNIQUE(id, user_id, course_id): phục vụ khóa ngoại
-  ghép từ certificates/submissions để database
-  tự bảo đảm dữ liệu nhất quán.
-  Chỉ đăng ký được khóa học status = 'published'.
-  Không xóa vật lý enrollment đã có dữ liệu học tập.
+  ghép từ certificates/submissions (P0.3).
+  Chỉ student; chỉ đăng ký khóa học published, chưa xóa.
+  Không có API hủy/xóa enrollment.
+  Học lại để ôn tập: KHÔNG tạo enrollment mới, không
+  reset tiến độ, điểm, chứng chỉ chính thức.
 end note
 
 note bottom of course_documents
   UNIQUE(course_id, document_id)
+  Chỉ gắn documents.scope = 'course', chưa soft delete.
+  Ngừng sử dụng (retire, một chiều): đặt retired_at,
+  retired_by, retired_reason – KHÔNG xóa liên kết.
+  CHECK: retired_at, retired_by, retired_reason cùng
+  NULL hoặc cùng có giá trị.
+  Đang dùng = retired_at IS NULL.
+  Enrollment xem được học liệu khi:
+    retired_at IS NULL OR enrollments.enrolled_at < retired_at
+  → người đăng ký mới không thấy; người đã đăng ký
+    trước khi ngừng sử dụng vẫn truy cập; tiến độ giữ nguyên.
+  Xóa liên kết (DELETE): chỉ khi khóa học CHƯA có
+  enrollment nào (chưa phát sinh lịch sử).
+  Khóa học published HOẶC đã có enrollment: không ngừng
+  sử dụng học liệu đang dùng cuối cùng hoặc tài liệu
+  nguồn của quiz bắt buộc.
+  Tỷ lệ hoàn thành (P0.3): học liệu ngừng sử dụng mà
+  enrollment CHƯA hoàn thành không tính vào mẫu số;
+  đã hoàn thành thì vẫn tính cả tử và mẫu → không giảm.
 end note
 
 note bottom of course_quizzes
-  UNIQUE(course_id, quiz_id)
-  Chỉ gắn quiz có scope = 'course' (backend kiểm tra).
-  is_required = true: quiz bắt buộc, dùng để tính
-  điểm chứng chỉ. Khóa học cấp chứng chỉ phải có
-  ít nhất MỘT quiz bắt buộc.
+  UNIQUE(quiz_id): một quiz khóa học thuộc đúng
+  một khóa học (F10).
+  Chỉ gắn quiz scope = 'course' có documents nguồn
+  nằm trong course_documents của CHÍNH khóa học đó.
+  is_required = true chỉ khi quiz review_status =
+  'approved' và question_count ≥ 5 (backend; 'approved'
+  là trạng thái cuối nên quiz bắt buộc không thể quay về
+  pending/rejected). Không soft delete quiz đang bắt buộc.
+  Khóa học published: không bỏ quiz bắt buộc cuối cùng.
+  Từ enrollment ĐẦU TIÊN: khóa is_required của mọi dòng;
+  với quiz bắt buộc: không xóa quiz/dòng liên kết, không
+  đổi quizzes.document_id, không đổi course_id/quiz_id
+  của dòng liên kết, không ngừng sử dụng tài liệu nguồn;
+  không sửa/xóa course_completion_requirements
+  (422 course_structure_locked; lockForUpdate courses).
+  Đổi chương trình sau đó → phiên bản khóa học (tương lai).
 end note
 
 note right of quizzes
-  scope = 'personal': sinh viên tự tạo (AI) từ học liệu
-    mình được truy cập; chỉ created_by xem/sửa/xóa;
-    admin không xem. Không tính cho khóa học.
-  scope = 'course': chỉ admin tạo/sửa/xóa; sinh viên
-    chỉ làm bài khi có enrollment của khóa học chứa quiz.
-  Quiz đã có bài làm: không xóa vật lý (soft delete);
-  sửa câu hỏi không đổi kết quả cũ (snapshot).
+  question_count: backend ghi cùng transaction với các câu
+  hỏi và kiểm tra = số dòng questions (CHECK chỉ giới hạn
+  5–20, không đếm được bảng khác).
+  created_by = người YÊU CẦU tạo (admin với quiz khóa
+  học, sinh viên với quiz cá nhân); generated_by_ai và
+  ai_model mô tả AI. Không có chức năng soạn quiz/câu
+  hỏi thủ công, không sửa/xóa từng câu hỏi.
+  scope = 'course': review_status NOT NULL
+    pending → approved | rejected (một chiều, chỉ admin,
+    duyệt/từ chối TOÀN BỘ quiz; bị từ chối → tạo lại
+    bằng AI thành quiz MỚI, quiz cũ giữ làm lịch sử).
+  scope = 'personal': review_status, reviewed_* = NULL;
+    chỉ created_by xem/làm/xóa; admin không xem.
+  CHECK:
+    scope='course' ⇔ review_status IS NOT NULL
+    review_status IN ('approved','rejected')
+      ⇔ reviewed_by, reviewed_at NOT NULL
+    reviewed_by, reviewed_at cùng NULL hoặc cùng có giá trị
+    review_status = 'rejected' ⇒ review_note NOT NULL
+  Quiz đã có bài làm: không xóa vật lý (soft delete).
+end note
+
+note right of questions
+  Câu hỏi do AI sinh, không sửa sau khi lưu.
+  choices_json = [{"key":"A","text":"..."},
+                  {"key":"B",...},{"key":"C",...},{"key":"D",...}]
+  đúng 4 phần tử, key A–D theo thứ tự, text không rỗng,
+  không trùng (backend kiểm tra cấu trúc).
+  correct_answer = key của đáp án đúng (một đáp án).
+  explanation bắt buộc. Không trả correct_answer,
+  explanation cho sinh viên trước khi được phép (P0.3).
 end note
 
 note right of documents
-  material_type = 'document': PDF/DOCX/PPTX/TXT,
-    file_path, original_name, mime_type, file_size bắt buộc
-    (kiểm tra ở backend + CHECK constraint).
-  material_type = 'video':
-    video_source = 'upload'  → file_* + duration bắt buộc
-    video_source = 'youtube' → video_url + duration bắt buộc,
-                               file_* = NULL
-  content: văn bản trích xuất / transcript (cho AI).
+  scope = 'personal': tài liệu riêng của sinh viên
+    (user_id = sinh viên), chỉ chủ sở hữu truy cập;
+    KHÔNG BAO GIỜ gắn vào khóa học.
+  scope = 'course': học liệu khóa học do admin tải lên
+    (user_id = admin); sinh viên truy cập khi có
+    enrollment của khóa học chứa học liệu.
+  Xóa tài liệu cá nhân: chưa có quiz/dữ liệu liên quan
+    → xóa bản ghi + file; đã có → soft delete, giữ file.
+  Học liệu khóa học: không xóa vật lý; soft delete chỉ khi
+    không còn liên kết course_documents nào (học liệu lỗi
+    trong khóa học đã có enrollment → ngừng sử dụng ở
+    course_documents, không xóa).
   file_path KHÔNG bao giờ trả về API.
-  Soft delete: học liệu đã dùng trong khóa học/quiz/
-  tiến độ không bị xóa vật lý (FK restrict).
-end note
-
-note right of enrollment_document_progress
-  UNIQUE(enrollment_id, document_id)
-  Bảng TỔNG HỢP; nguồn gốc dữ liệu video là
-  video_watch_heartbeats (có thể tính lại).
-  PDF/DOCX/PPTX/TXT: is_completed = true CHỈ khi sinh
-  viên bấm xác nhận (completion_method =
-  'student_confirmation'); không nhận is_completed
-  từ client.
-  Video: watched_seconds = độ phủ KHÔNG TRÙNG của các
-  đoạn đã được máy chủ ghi nhận; hoàn thành khi
-  watched_seconds / duration_seconds × 100
-  ≥ video_watch_threshold_percent.
-end note
-
-note right of video_watch_sessions
-  Máy chủ cấp session_token khi bắt đầu xem.
-  Mỗi (enrollment, document) chỉ MỘT phiên active:
-  active_key UNIQUE (NULL khi ended/expired)
-  → không mở nhiều tab để cộng nhanh hơn.
-  Phiên không có nhịp báo quá thời hạn → expired.
-end note
-
-note right of video_watch_heartbeats
-  UNIQUE(session_id, sequence_no) – chống gửi lặp.
-  Máy chủ KHÔNG tin số giây client tự khai:
-  · server_elapsed_ms do máy chủ đo giữa hai nhịp;
-  · đoạn được ghi nhận ≤ server_elapsed × tốc độ phát
-    tối đa cho phép (cấu hình) + dung sai;
-  · nhảy vị trí (tua) → không cộng phần bị bỏ qua;
-  · kẹp vào [0, duration_seconds];
-  · gộp với các đoạn cũ → không cộng trùng.
-  Lưu cả nhịp bị từ chối để kiểm tra lịch sử.
-  Phía client vẫn có thể giả lập nhịp báo theo
-  thời gian thực → KHÔNG chống gian lận tuyệt đối.
-end note
-
-note bottom of submission_answers
-  UNIQUE(submission_id, question_id)
-  is_correct và correct_answer_snapshot được chốt lúc
-  chấm: sửa đáp án đúng về sau không đổi kết quả cũ.
-  Không trả đáp án đúng trước khi được phép hiển thị.
+  P0.3 (video): material_type = 'video' cần
+    video_source; 'upload' → file_* + duration;
+    'youtube' → video_url + duration, file_* = NULL.
 end note
 
 note right of submissions
-  enrollment_id NULL  → luyện tập cá nhân.
-  enrollment_id có giá trị → tính cho khóa học:
-  enrollment thuộc user_id và quiz nằm trong
-  course_quizzes của khóa học đó (backend kiểm tra).
+  P0.3. attempt_type do BACKEND xác định, không nhận
+  từ client:
+  · official: quiz khóa học, enrollment in_progress –
+    CHỈ loại này tính tiến độ, điểm và chứng chỉ.
+  · practice: quiz khóa học khi enrollment completed
+    (ôn tập), hoặc quiz cá nhân (enrollment_id NULL).
+  Quiz khóa học bắt buộc có enrollment hợp lệ của
+  chính người làm, quiz thuộc khóa học của enrollment.
+  CHECK: enrollment_id IS NOT NULL OR attempt_type = 'practice'.
+  Mỗi lượt làm là MỘT dòng mới; không ghi đè bài cũ.
   Khóa ngoại ghép (enrollment_id, user_id)
   → enrollments(id, user_id).
-  Bài làm là dữ liệu lịch sử: không xóa vật lý.
+end note
+
+note right of enrollment_document_progress
+  P0.3. UNIQUE(enrollment_id, document_id)
+  Bảng TỔNG HỢP; nguồn dữ liệu video là
+  video_watch_heartbeats (có thể tính lại).
+  PDF/DOCX/PPTX/TXT: is_completed = true CHỈ khi sinh
+  viên bấm xác nhận; không nhận is_completed từ client.
+  Video: hoàn thành khi watched_seconds /
+  duration_seconds × 100 ≥ video_watch_threshold_percent.
+  Ôn tập sau khi completed: không đổi is_completed,
+  completed_at, completion_method.
+  Không bao giờ xóa dòng hay đặt lại is_completed = false
+  (kể cả khi học liệu bị ngừng sử dụng).
+end note
+
+note right of video_watch_sessions
+  P0.3. Máy chủ cấp session_token khi bắt đầu xem.
+  Mỗi (enrollment, document) chỉ MỘT phiên active:
+  active_key UNIQUE (NULL khi ended/expired).
+end note
+
+note right of video_watch_heartbeats
+  P0.3. UNIQUE(session_id, sequence_no).
+  Máy chủ không tin số giây client tự khai; không
+  chống gian lận tuyệt đối.
+end note
+
+note bottom of submission_answers
+  P0.3. UNIQUE(submission_id, question_id)
+  is_correct, correct_answer_snapshot chốt lúc chấm.
 end note
 
 note right of course_completion_requirements
-  Admin thiết lập. Điều kiện cấp chứng chỉ:
-  0. Khóa học có ≥ 1 quiz bắt buộc (kiểm tra khi
-     công bố khóa học và khi cấp chứng chỉ).
-  1. Mọi quiz bắt buộc có ít nhất một bài làm của
-     đúng enrollment.
-  2. final_score = TRUNG BÌNH CỘNG của ĐIỂM CAO NHẤT từng
-     quiz bắt buộc; làm tròn 2 chữ số thập phân
-     (half-up); final_score ≥ min_final_score.
-  3. % học liệu đã hoàn thành của khóa học
-     ≥ required_learning_material_percent.
+  Mỗi khóa học đúng một bộ (UNIQUE course_id).
+  Từ enrollment ĐẦU TIÊN: không sửa/xóa (khóa cùng
+  is_required) – không đổi điều kiện của người đang học.
+  Điều kiện chứng chỉ (P0.3) chỉ dùng bài làm
+  attempt_type = 'official':
+  0. ≥ 1 quiz bắt buộc (kiểm tra khi công bố và khi cấp).
+  1. Mọi quiz bắt buộc có ≥ 1 bài official của enrollment.
+  2. final_score = TRUNG BÌNH CỘNG ĐIỂM CAO NHẤT (official)
+     từng quiz bắt buộc, half-up 2 chữ số ≥ min_final_score.
+  3. % học liệu hoàn thành ≥ required_learning_material_percent
+     (mẫu số = học liệu đang dùng + học liệu ngừng sử dụng
+     mà enrollment đã hoàn thành).
   video_watch_threshold_percent: ngưỡng để MỘT video
   được tính là hoàn thành (ý nghĩa riêng).
 end note
 
 note right of certificates
-  Tự động cấp khi đủ điều kiện, trong transaction;
-  UNIQUE(enrollment_id): một enrollment chỉ có MỘT
-  chứng chỉ logic, chống cấp trùng.
+  P0.3. UNIQUE(enrollment_id): tối đa MỘT chứng chỉ
+  cho mỗi enrollment – ôn tập không cấp chứng chỉ mới
+  và không đổi/thu hồi chứng chỉ đã cấp.
   Khóa ngoại ghép (enrollment_id, user_id, course_id)
   → enrollments(id, user_id, course_id).
-  certificate_code: ngẫu nhiên ≥ 128 bit, khó đoán.
-  *_snapshot: chốt tên sinh viên/khóa học lúc cấp.
-  Chỉ chủ sở hữu đã đăng nhập được xem/tải;
-  không có trang xác minh công khai; không trả file_path.
-  status = 'revoked' → không được tải.
-  Thu hồi/khôi phục: cập nhật CÙNG bản ghi (giữ mã cũ),
-  ghi certificate_status_histories; chỉ admin.
-  Không bao giờ xóa chứng chỉ (FK restrict).
+  Không xóa chứng chỉ (không API xóa, FK restrict).
+  Thu hồi/khôi phục: chỉ admin, bắt buộc lý do, ghi
+  certificate_status_histories. Admin chỉ thấy: mã,
+  tên (snapshot), email sinh viên, tên khóa học, ngày cấp,
+  trạng thái, lý do, người/thời điểm thu hồi. KHÔNG thấy
+  final_score, learning_material_percent, file_path.
 end note
 
 note bottom of certificate_status_histories
-  Chỉ thêm, không sửa/xóa (append-only).
-  Lưu: ai (performed_by), hành động, thời điểm,
-  lý do; CHECK reason NOT NULL khi action ≠ 'issue'.
-  Không bị xóa khi khóa học/học liệu bị xóa
-  (chúng chỉ soft delete; FK restrict).
+  P0.3. Append-only; CHECK reason NOT NULL khi
+  action ≠ 'issue'.
 end note
 
 @enduml

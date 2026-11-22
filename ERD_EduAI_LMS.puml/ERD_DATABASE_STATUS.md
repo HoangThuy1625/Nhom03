@@ -1,228 +1,588 @@
-# ERD v2.1 – Trạng thái database và kế hoạch migration
+# ERD v2.2 – Trạng thái database và kế hoạch migration
 
-> Cập nhật: 17/11/2026 · ERD: `plantuml_export.puml` (v2.1) · Bản gốc trước v2: `plantuml_export.v1-before-update.puml`
+> Cập nhật: 22/11/2026 (P0.2a đã chạy trên `eduai_lms`) · Trước đó: 20/11/2026 (review – mục 1.3; chốt D1, D2,
+> C1–C3 – mục 1.4) · ERD: `plantuml_export.puml` (v2.2) · Bản v2.1: lịch sử Git, commit `35e81c5`
+> · Bản gốc trước v2: `plantuml_export.v1-before-update.puml`
 >
-> **Căn cứ đối chiếu:** 14 migration trong `backend/database/migrations` (lần đọc schema MySQL thật gần nhất:
-> 14/11/2026 – 14 Ran, 0 Pending; khi đó `users` = 2 dòng, các bảng nghiệp vụ khác = 0 dòng).
-> MySQL **tắt** lúc lập tài liệu này nên **chưa** đối chiếu lại schema thật – phải kiểm tra lại (chỉ đọc) trước
-> khi viết migration.
+> **Trạng thái database chính `eduai_lms` (MySQL 8.4.3, đọc chỉ đọc sau khi chạy P0.2a ngày 22/11/2026):**
+> **23 migration** đã chạy (14 cũ ở batch 1–4, **9 migration P0.2a ở batch 5**), 0 chờ; **24 bảng**; **16 CHECK**,
+> tất cả `ENFORCED`; schema **24/24 bảng giống hệt** `eduai_lms_test` (hash `SHOW CREATE TABLE`), nơi 9 migration đã
+> qua 171/171 phép kiểm chứng. Dữ liệu: `users` = 2 dòng (đều `student`, chưa có admin); 6 bảng mới của P0.2a và mọi
+> bảng nghiệp vụ khác = 0 dòng. Chi tiết: mục 3.1.
 >
-> **Chưa tạo và chưa chạy migration nào.** Mọi thay đổi bên dưới là THIẾT KẾ. Sơ đồ chưa được render bằng
-> PlantUML trên máy này (không có PlantUML/Java); đã kiểm tra cú pháp alias/quan hệ bằng script.
+> **P0.2a mới hoàn thành phần schema/migration.** Chưa có model, policy, API hay giao diện khóa học (P0.2b trở đi);
+> các phần ghi `[P0.3]` / `<<… P0.3+>>` vẫn là THIẾT KẾ, chưa có migration. Sơ đồ chưa render được bằng PlantUML trên
+> máy này (không có Java/PlantUML); cú pháp, alias và quan hệ được kiểm tra bằng script.
+>
+> Cùng MySQL server còn database của các dự án khác: mọi lệnh migration chỉ được chạy trên `eduai_lms` (hoặc
+> `eduai_lms_test` khi được duyệt), sau khi xác nhận tên database.
 
-## 1. Quyết định đã phê duyệt (áp dụng trong ERD)
+## 1. Quyết định đã phê duyệt
 
+### 1.1 Từ ERD v2.1 (giữ nguyên)
 | Nội dung | Quyết định |
 |---|---|
 | Vai trò | `student` và `admin` (cột `users.role` đã có); không có giảng viên, không đa tenant |
 | Khóa học | Admin quản lý khóa học, học liệu khóa học, quiz khóa học, điều kiện hoàn thành |
-| Quiz khóa học | Bảng `course_quizzes` (UNIQUE course+quiz, `is_required`) |
-| Người tạo quiz | Thêm `quizzes.created_by`; phân biệt `quizzes.scope` = `personal` / `course` |
-| Bài làm khóa học | `submissions.enrollment_id` nullable (NULL = luyện tập cá nhân) |
+| Bài làm khóa học | `submissions.enrollment_id` nullable (NULL = quiz cá nhân) |
 | Điểm chứng chỉ | Trung bình cộng **điểm cao nhất** của từng quiz **bắt buộc**, làm tròn half-up 2 chữ số |
-| Quiz bắt buộc | Khóa học muốn cấp chứng chỉ phải có **ít nhất một** quiz bắt buộc |
-| Điều kiện hoàn thành | Tách `required_learning_material_percent` và `video_watch_threshold_percent` (không dùng một cột cho hai nghĩa) |
+| Điều kiện hoàn thành | Tách `required_learning_material_percent` và `video_watch_threshold_percent` |
 | Hoàn thành PDF/DOCX | Sinh viên **chủ động bấm xác nhận** |
-| Hoàn thành video | Theo **thời gian thực sự đã xem**, có bảng phiên xem + nhịp báo riêng |
-| Lịch sử chứng chỉ | Bảng `certificate_status_histories`; khôi phục dùng **cùng** bản ghi và mã |
-| Bảo toàn dữ liệu | Không xóa chứng chỉ hoặc dữ liệu học tập đã phát sinh |
-| Quyền riêng tư | Admin **không** mặc định xem dữ liệu cá nhân của sinh viên (tài liệu riêng, quiz cá nhân, mục tiêu, chat AI, lộ trình) |
+| Hoàn thành video | Theo **thời gian thực sự đã xem** (phiên xem + nhịp báo) |
+| Lịch sử chứng chỉ | `certificate_status_histories`; khôi phục dùng **cùng** bản ghi và mã |
+| Bảo toàn dữ liệu | Không xóa dây chuyền dữ liệu học tập/chứng chỉ; soft delete + FK restrict |
+| Quyền riêng tư | Admin **không** xem dữ liệu cá nhân của sinh viên (tài liệu riêng, quiz cá nhân, tiến độ, điểm, mục tiêu, chat AI, lộ trình) |
 
-## 2. Trạng thái từng bảng (23 bảng)
+### 1.2 Mới trong v2.2 (F1–F14 và quy tắc ôn tập)
+| # | Nội dung | Quyết định | Thể hiện trong thiết kế |
+|---|---|---|---|
+| F1 | Duyệt quiz AI | Thêm `review_status`, `generated_by_ai`, `ai_model`, `generated_at`, `reviewed_by`, `reviewed_at`, `review_note` | `quizzes` (mục 4.4) |
+| F2 | Quyền duyệt | Admin duyệt/từ chối **toàn bộ** quiz (từ chối bắt buộc lý do); không tạo quiz thủ công, không thêm/sửa/xóa câu hỏi; bị từ chối → tạo lại bằng AI; chỉ quiz đã duyệt mới là quiz bắt buộc | Mục 4.4, 7 |
+| F3 | Migration P0.2a | 9 migration (mục 3) | Mục 3 |
+| F4 | Video | Hoãn cột video của `documents` và các bảng theo dõi video sang P0.3 | Nhãn `[P0.3]` / `<<mới P0.3+>>` |
+| F5 | Xóa tài liệu cá nhân | Chưa có quiz/dữ liệu liên quan → xóa bản ghi + file; đã có → soft delete, giữ file | `documents.scope`, mục 4.3 |
+| F6 | Vòng đời khóa học | `draft`/`published`; cho phép gỡ công bố; người đã đăng ký vẫn truy cập; không nhận đăng ký mới; soft delete chỉ khi chưa có enrollment; sửa khóa học published không được làm mất điều kiện công bố | Mục 4.1, 4.2 |
+| F7 | Lịch sử trạng thái khóa học | Bảng `course_status_histories` append-only | Mục 4.1 |
+| F8 | Tích hợp AI | Gọi đồng bộ, timeout 60 giây, rate limit, key/model từ cấu hình, `503 ai_not_configured`, không tạo quiz giả, dùng Laravel HTTP Client | Mục 5 |
+| F9 | Quy tắc quiz | 5–20 câu/quiz; 4 lựa chọn A–D; 1 đáp án đúng; có giải thích; quiz bắt buộc ≥ 5 câu hợp lệ; `choices_json` JSON; `correct_answer` = key | `quizzes.question_count`, `questions` (mục 4.5) |
+| F10 | Quiz ↔ khóa học | Một quiz khóa học chỉ thuộc một khóa học | `course_quizzes` UNIQUE(`quiz_id`) |
+| F11 | Ràng buộc | MySQL CHECK + validation backend; SQLite test kiểm tra quy tắc tương đương | Mục 8 |
+| F12 | DB kiểm thử MySQL | `eduai_lms_test` – **không tự tạo**, cần duyệt riêng; không chạy integration test trên `eduai_lms` | Mục 8.3 |
+| F13 | Quiz của sinh viên trong P0.2 | Chỉ xem danh sách quiz của khóa học; làm bài ở P0.3 | Mục 4.4, 7 |
+| F14 | Đăng ký trùng | Idempotent: trả enrollment hiện có, HTTP 200; UNIQUE(`user_id`, `course_id`) | Mục 4.6 |
+| – | Học lại để ôn tập | Không tạo enrollment mới; không đổi tiến độ/điểm/chứng chỉ chính thức; bài làm ôn tập tách riêng (`submissions.attempt_type`, P0.3) | Mục 4.7 |
 
-| # | Bảng | Database hiện tại | Cần migration | Ghi chú |
+### 1.3 Quyết định sau review ERD v2.2 (20/11/2026)
+| # | Nội dung | Quyết định | Thể hiện trong thiết kế |
+|---|---|---|---|
+| R1 | `documents.scope` | Giữ, hai giá trị `personal` / `course` | Mục 4.3 |
+| R2 | `quizzes.question_count` | Giữ; **backend duy trì** và kiểm tra bằng số dòng thực tế trong `questions` (CHECK MySQL chỉ giới hạn 5–20, không đếm được dòng ở bảng khác) | Mục 4.5 |
+| R3 | `questions.correct_answer` | CHAR(1), chỉ `A`/`B`/`C`/`D` | Mục 4.5 |
+| R4 | Gỡ công bố | Bắt buộc lý do | Mục 4.1 |
+| R5 | Admin và enrollment | Chỉ xem **số lượng** enrollment tổng hợp; không xem danh sách, thông tin cá nhân, tiến độ hay điểm của từng sinh viên | Mục 7 |
+| R6 | Rate limit tạo quiz | 5 yêu cầu/phút cho mỗi admin | Mục 5 |
+| R7 | `attempt_type` | `in_progress` → `official`; `completed` → `practice`; quiz cá nhân → `practice`; backend tự xác định; quiz khóa học bắt buộc có enrollment hợp lệ; chỉ `official` tính tiến độ, điểm, chứng chỉ | Mục 4.7 |
+| R8 | Gỡ học liệu khỏi khóa học | Không xóa vật lý học liệu đã dùng; **ngừng sử dụng** (retire) thay cho gỡ: ẩn với người đăng ký mới, người đã đăng ký vẫn truy cập, giữ liên kết và tiến độ. Thêm 3 cột vào `course_documents` (không thêm migration) | Mục 4.3.1 |
+| R9 | Thời gian chạy AI | Giữ F8; kiểm tra `max_execution_time` của PHP Web SAPI và timeout web server là **điều kiện trước khi triển khai P0.2c** | Mục 5.1 |
+
+### 1.4 Quyết định chốt ERD v2.2 (20/11/2026)
+| # | Nội dung | Quyết định | Thể hiện trong thiết kế |
+|---|---|---|---|
+| D1 | Migration 3 | **Duyệt** `course_documents.retired_at`, `retired_by`, `retired_reason` + CHECK cùng NULL/cùng có giá trị; thuộc migration tạo `course_documents`, vẫn 9 migration. Ngừng sử dụng một chiều, bắt buộc lý do; đăng ký trước thời điểm ngừng sử dụng vẫn truy cập, đăng ký sau không thấy; không xóa liên kết khi đã có enrollment; không xóa vật lý tài liệu còn liên kết | Mục 3, 4.3.1 |
+| D2 | Timeout AI | **Chưa được phép triển khai P0.2c** cho tới khi xác minh 5 hạng mục; không sửa `php.ini`, Laragon, cấu hình hệ thống; không bảo đảm được 60 giây → dừng và trình phương án thay thế | Mục 5.1 |
+| C1 | Tỷ lệ hoàn thành khi ngừng sử dụng học liệu | Không tính vào mẫu số; sinh viên cũ vẫn truy cập; không xóa lịch sử tiến độ; không làm giảm tỷ lệ đã ghi nhận hay mất trạng thái hoàn thành | Mục 4.3.2 |
+| C2 | Quiz bắt buộc sau enrollment đầu tiên | Không đổi `is_required`; không xóa quiz bắt buộc; không đổi điều kiện cấp chứng chỉ ảnh hưởng enrollment hiện hữu; nhu cầu đổi chương trình → phiên bản khóa học trong tương lai (chưa triển khai) | Mục 4.2.1 |
+| C3 | Thu hồi chứng chỉ | Admin xem mã, tên, email sinh viên, tên khóa học, ngày cấp, trạng thái, lý do, người và thời điểm thu hồi; **không** xem `final_score`/điểm cá nhân; bắt buộc lý do, có lịch sử; không xóa chứng chỉ | Mục 4.8.1 |
+
+## 2. Trạng thái từng bảng (24 bảng nghiệp vụ)
+
+| # | Bảng | Database `eduai_lms` (22/11, sau P0.2a) | Giai đoạn | Thay đổi |
 |---|---|---|---|---|
-| 1 | users | Đã có | Không | `role enum('student','admin') default student` đã có; cần policy/middleware phân quyền |
-| 2 | courses | Chưa có | **Tạo mới** | soft delete |
-| 3 | course_documents | Chưa có | **Tạo mới** | UNIQUE(course_id, document_id) |
-| 4 | course_quizzes | Chưa có | **Tạo mới** | UNIQUE(course_id, quiz_id), `is_required` |
-| 5 | course_completion_requirements | Chưa có | **Tạo mới** | UNIQUE(course_id); 2 cột phần trăm tách riêng |
-| 6 | enrollments | Chưa có | **Tạo mới** | UNIQUE(user_id, course_id), UNIQUE(id, user_id, course_id) |
-| 7 | enrollment_document_progress | Chưa có | **Tạo mới** | tổng hợp; UNIQUE(enrollment_id, document_id) |
-| 8 | video_watch_sessions | Chưa có | **Tạo mới** | UNIQUE(session_token), UNIQUE(active_key) |
-| 9 | video_watch_heartbeats | Chưa có | **Tạo mới** | UNIQUE(session_id, sequence_no) |
-| 10 | documents | Đã có | **Sửa** | file metadata → nullable; thêm `material_type`, `video_source`, `video_url`, `duration_seconds`, `thumbnail_path`, `deleted_at`; FK `user_id` cascade → restrict |
-| 11 | quizzes | Đã có | **Sửa** | thêm `created_by`, `scope`, `deleted_at`; FK `document_id` cascade → restrict |
-| 12 | questions | Đã có | **Sửa** | `choices_json` VARCHAR(255) → JSON; thêm `explanation`; FK `quiz_id` cascade → restrict |
-| 13 | submissions | Đã có | **Sửa** | `score` FLOAT → DECIMAL(5,2); thêm `enrollment_id`, timestamps; FK `quiz_id`, `user_id` cascade → restrict |
-| 14 | submission_answers | Chưa có | **Tạo mới** | UNIQUE(submission_id, question_id), `correct_answer_snapshot` |
-| 15 | study_plans | Đã có | Không | khớp (dữ liệu riêng, giữ cascade theo user) |
-| 16 | learning_goals | Đã có | **Sửa** | thêm `course_id` (set null), `weekly_study_minutes`, `weekly_quiz_count` |
-| 17 | study_activities | Chưa có | **Tạo mới** | `activity_type` enum('read_document','watch_video','take_quiz','ask_ai') |
-| 18 | learning_alerts | Chưa có | **Tạo mới** | |
-| 19 | ai_recommendations | Đã có | **Sửa** | `document_id` → nullable, cascade → set null; thêm `submission_id` |
-| 20 | ai_conversations | Đã có | **Sửa** | thêm `created_at` |
-| 21 | ai_messages | Đã có | **Sửa** | `content` TEXT → LONGTEXT |
-| 22 | certificates | Chưa có | **Tạo mới** | UNIQUE(enrollment_id), UNIQUE(certificate_code), snapshot tên |
-| 23 | certificate_status_histories | Chưa có | **Tạo mới** | append-only; actor, hành động, thời điểm, lý do |
-| – | (framework) sessions, cache, cache_locks, jobs, job_batches, failed_jobs, password_reset_tokens | Đã có | Không | không thuộc ERD nghiệp vụ |
+| 1 | users | Có, 2 dòng | – | Không đổi |
+| 2 | documents | Có, 0 dòng – **đã sửa P0.2a** | **P0.2a đã chạy** (+ P0.3 sửa) | P0.2a: `scope`, `material_type`, `deleted_at`, FK `user_id` cascade → restrict. P0.3: cột video, file metadata → nullable |
+| 3 | courses | **Có (P0.2a), 0 dòng** | **P0.2a đã chạy** | Soft delete, CHECK `published_at` |
+| 4 | course_status_histories | **Có (P0.2a), 0 dòng** | **P0.2a đã chạy** | Mới trong v2.2, append-only |
+| 5 | course_documents | **Có (P0.2a), 0 dòng** | **P0.2a đã chạy** | UNIQUE(`course_id`, `document_id`); `retired_at`, `retired_by`, `retired_reason` (R8) |
+| 6 | course_completion_requirements | **Có (P0.2a), 0 dòng** | **P0.2a đã chạy** | UNIQUE(`course_id`), 3 CHECK |
+| 7 | quizzes | Có, 0 dòng – **đã sửa P0.2a** | **P0.2a đã chạy** | `created_by`, `scope`, `question_count`, cột AI + duyệt, `deleted_at`, FK `document_id` cascade → restrict |
+| 8 | questions | Có, 0 dòng – **đã sửa P0.2a** | **P0.2a đã chạy** | `choices_json` VARCHAR(255) → JSON, `correct_answer` VARCHAR(255) → CHAR(1), `explanation`, FK `quiz_id` cascade → restrict |
+| 9 | course_quizzes | **Có (P0.2a), 0 dòng** | **P0.2a đã chạy** | UNIQUE(`quiz_id`) (v2.1: UNIQUE(course_id, quiz_id)) |
+| 10 | enrollments | **Có (P0.2a), 0 dòng** | **P0.2a đã chạy** | UNIQUE(`user_id`, `course_id`), UNIQUE(`id`, `user_id`, `course_id`) |
+| 11 | submissions | Có, 0 dòng | P0.3 sửa | `enrollment_id`, `attempt_type`, `score` DOUBLE → DECIMAL(5,2), timestamps, FK cascade → restrict |
+| 12 | submission_answers | Không tồn tại | P0.3 tạo | UNIQUE(`submission_id`, `question_id`) |
+| 13 | enrollment_document_progress | Không tồn tại | P0.3 tạo | UNIQUE(`enrollment_id`, `document_id`) |
+| 14 | video_watch_sessions | Không tồn tại | P0.3 tạo | UNIQUE(`session_token`), UNIQUE(`active_key`) |
+| 15 | video_watch_heartbeats | Không tồn tại | P0.3 tạo | UNIQUE(`session_id`, `sequence_no`) |
+| 16 | certificates | Không tồn tại | P0.3 tạo | UNIQUE(`enrollment_id`), UNIQUE(`certificate_code`) |
+| 17 | certificate_status_histories | Không tồn tại | P0.3 tạo | Append-only |
+| 18 | study_plans | Có, 0 dòng | – | Khớp |
+| 19 | learning_goals | Có, 0 dòng | P0.3 sửa | `course_id` (set null), `weekly_*` |
+| 20 | study_activities | Không tồn tại | P0.3 tạo | |
+| 21 | learning_alerts | Không tồn tại | P0.3 tạo | |
+| 22 | ai_recommendations | Có, 0 dòng | P0.3 sửa | `document_id` nullable + set null, `submission_id` |
+| 23 | ai_conversations | Có, 0 dòng | P0.3 sửa | `created_at` |
+| 24 | ai_messages | Có, 0 dòng | P0.3 sửa | `content` TEXT → LONGTEXT |
+| – | sessions, cache, cache_locks, jobs, job_batches, failed_jobs, password_reset_tokens, migrations | Có | – | Bảng framework, không thuộc ERD nghiệp vụ |
 
-Tổng: 23 bảng nghiệp vụ – 2 khớp (users, study_plans), 8 cần sửa, 13 tạo mới.
+Tổng: 24 bảng nghiệp vụ trong ERD – 2 không đổi (users, study_plans); P0.2a: 3 sửa + 6 tạo (**đã chạy 22/11/2026**);
+P0.3+: 5 sửa + 8 tạo (chưa có migration). Database `eduai_lms` hiện có 24 bảng = 16 bảng nghiệp vụ (10 cũ + 6 mới)
++ 8 bảng framework (dòng "–" ở trên).
 
-## 3. Quy tắc nghiệp vụ
+## 3. 9 migration P0.2a – ĐÃ TẠO VÀ ĐÃ CHẠY trên `eduai_lms` (22/11/2026, batch 5)
 
-### 3.1 Điều kiện hoàn thành và điểm chứng chỉ
-`course_completion_requirements` có hai cột phần trăm với **ý nghĩa riêng**:
+File: `backend/database/migrations/2026_11_20_000001_…` → `2026_11_20_000009_…` (thứ tự đúng như bảng dưới).
+Tên ràng buộc CHECK: `chk_<bảng>_<quy_tắc>`. CHECK chỉ được tạo khi driver là `mysql`/`mariadb` (mục 8.1). Các bảng bị
+sửa có **0 dòng** tại thời điểm chạy.
 
+| # | Migration | Bảng / cột | FK, UNIQUE, index, CHECK | Ảnh hưởng dữ liệu hiện có | Rollback an toàn |
+|---|---|---|---|---|---|
+| 1 | `alter_documents_for_course_materials` | `documents`: + `scope` enum('personal','course') NOT NULL default `'personal'`; + `material_type` enum('document','video') NOT NULL default `'document'`; + `deleted_at` | FK `user_id`: drop cascade → tạo lại **restrict**; index (`user_id`, `scope`, `deleted_at`) | 0 dòng. Nếu có dòng: tất cả nhận `scope = 'personal'` (đúng – mọi tài liệu hiện có là tài liệu cá nhân của sinh viên) | Thứ tự bắt buộc: **bỏ FK `user_id` trước**, rồi bỏ index ghép và cột, cuối cùng tạo lại FK cascade. Lý do: MySQL có thể tự xóa index `documents_user_id_foreign` (do MySQL tạo cho FK) khi có index ghép bắt đầu bằng `user_id` và dùng index ghép cho FK → xóa index ghép khi FK còn tồn tại gây lỗi 1553 (đã xác minh trên MySQL 8.4.3). Khi tạo lại FK, MySQL tự tạo lại index cho `user_id`. Chặn rollback nếu đã có dòng `scope = 'course'`, `material_type = 'video'` hoặc `deleted_at` khác NULL (tránh trộn học liệu khóa học vào tài liệu cá nhân) |
+| 2 | `create_courses_table` | `courses` (mục ERD) | FK `created_by` → users **restrict**; index (`status`, `published_at`), (`created_by`); CHECK `chk_courses_published_at`: `status <> 'published' OR published_at IS NOT NULL` | Không | Drop bảng (bị chặn bởi FK nếu migration 3/4/7/8/9 chưa rollback – đúng thứ tự ngược) |
+| 3 | `create_course_documents_table` | `course_documents`: `course_id`, `document_id`, `sort_order`, `retired_at` NULL, `retired_by` NULL, `retired_reason` text NULL, timestamps | FK `course_id`, `document_id` **restrict**; FK `retired_by` → users **NO ACTION** (InnoDB xử lý như RESTRICT; không khai báo ON DELETE vì cột nằm trong CHECK – đã xác minh trên MySQL 8.4.3); UNIQUE(`course_id`, `document_id`); index (`document_id`), (`course_id`, `retired_at`, `sort_order`), (`retired_by`); CHECK `chk_course_documents_retired`: `(retired_at IS NULL) = (retired_by IS NULL) AND (retired_at IS NULL) = (retired_reason IS NULL)` | Không (bảng mới). R8/D1 (đã duyệt) chỉ thêm cột vào migration 3, **vẫn 9 migration** | Drop bảng |
+| 4 | `create_course_completion_requirements_table` | `course_completion_requirements` | FK `course_id` **restrict** + UNIQUE(`course_id`); CHECK `min_final_score BETWEEN 0 AND 100`, `required_learning_material_percent BETWEEN 0 AND 100`, `video_watch_threshold_percent BETWEEN 1 AND 100` | Không | Drop bảng |
+| 5 | `alter_quizzes_for_scope_and_ai_review` | `quizzes`: + `created_by` NOT NULL; + `scope` enum('personal','course') NOT NULL default `'personal'`; + `question_count` tinyint unsigned NOT NULL; + `generated_by_ai` boolean NOT NULL default true; + `ai_model` varchar(100) NULL; + `generated_at` NULL; + `review_status` enum('pending','approved','rejected') NULL; + `reviewed_by` NULL; + `reviewed_at` NULL; + `review_note` text NULL; + `deleted_at` | FK `document_id`: cascade → **restrict**; FK `created_by` → users **restrict**; FK `reviewed_by` → users **NO ACTION** (như RESTRICT; cột nằm trong CHECK); index (`scope`, `review_status`), (`created_by`), (`reviewed_by`); CHECK ở mục 4.4 | 0 dòng. **Nếu có dòng: migration dừng lại** (không tự gán `created_by`/`question_count`) – phải có phương án riêng được duyệt | Bỏ CHECK, index, FK mới, cột; `document_id` về cascade |
+| 6 | `alter_questions_for_json_choices` | `questions`: `choices_json` VARCHAR(255) → JSON; `correct_answer` VARCHAR(255) → CHAR(1); + `explanation` text NOT NULL | FK `quiz_id`: cascade → **restrict**; CHECK `chk_questions_choices_count`: `JSON_TYPE(choices_json) = 'ARRAY' AND JSON_LENGTH(choices_json) = 4`; CHECK `chk_questions_correct_answer`: `correct_answer COLLATE utf8mb4_bin IN ('A','B','C','D')` (chỉ chữ hoa) | 0 dòng. Nếu có dòng không phải JSON hợp lệ/không phải A–D: ALTER thất bại → migration kiểm tra trước và dừng | Bỏ CHECK, `explanation`; đổi kiểu về VARCHAR(255) (có thể cắt dữ liệu nếu đã có JSON dài – chặn rollback khi bảng có dòng); FK về cascade |
+| 7 | `create_course_quizzes_table` | `course_quizzes` | FK `course_id`, `quiz_id` **restrict**; **UNIQUE(`quiz_id`)**; index (`course_id`, `sort_order`) | Không | Drop bảng |
+| 8 | `create_enrollments_table` | `enrollments` | FK `user_id`, `course_id` **restrict**; UNIQUE(`user_id`, `course_id`); UNIQUE(`id`, `user_id`, `course_id`); index (`course_id`); CHECK `(status = 'completed') = (completed_at IS NOT NULL)` | Không | Drop bảng |
+| 9 | `create_course_status_histories_table` | `course_status_histories` (không có `updated_at`) | FK `course_id`, `performed_by` **restrict**; index (`course_id`, `performed_at`), (`performed_by`); CHECK mục 4.1 | Không | Drop bảng (mất lịch sử nếu đã có dữ liệu – chỉ rollback khi chưa dùng thật) |
+
+**Lý do thứ tự:** sửa bảng cha `documents` trước (1) vì `course_documents` cần `documents.scope`; tạo `courses` (2)
+trước mọi bảng tham chiếu nó (3, 4, 7, 8, 9); sửa `quizzes` (5) trước `course_quizzes` (7); `questions` (6) độc
+lập nhưng đặt sau `quizzes` để nhóm thay đổi quiz; `enrollments` (8) và lịch sử (9) cuối vì chỉ phụ thuộc
+`courses`. Rollback theo thứ tự ngược (9 → 1), từng migration một (`migrate:rollback --step=1`).
+
+**Đổi FK cascade → restrict:** `dropForeign` rồi tạo lại khóa ngoại; không đụng dữ liệu nhưng thất bại nếu có dòng
+mồ côi (kiểm tra trước).
+
+**Quy trình chạy (đã áp dụng cho P0.2a):** xác nhận DB đúng tên → đếm dòng các bảng bị sửa → `migrate:status` → sao
+lưu → `migrate --pretend` và rà SQL → chạy migration. Không bao giờ dùng `migrate:fresh`, `migrate:refresh`, `db:wipe`.
+
+### 3.1 Nhật ký kiểm chứng và áp dụng P0.2a
+| Ngày | Bước | Kết quả |
+|---|---|---|
+| 20/11/2026 | PHPUnit trên SQLite `:memory:` (chạy cả 23 migration) | 290/290 test, 1.237 assertion; script kiểm chứng migration SQLite 72/72 (FK, UNIQUE, NOT NULL, enum, rollback 9 → 1, guard) |
+| 20/11/2026 | Kiểm chứng MySQL trên `eduai_lms_test` (lần 1) | Phát hiện 2 lỗi: rollback migration 1 lỗi 1553 (MySQL tự bỏ index FK khi có index ghép); `chk_quizzes_reviewed` cho lọt một trong hai cột `reviewed_*`. Thêm 2 điểm siết: `correct_answer` nhận chữ thường, `choices_json` nhận object |
+| 20/11/2026 | Sửa 4 điểm (đã duyệt) | Migration 1 `down()` bỏ FK trước; thêm `(reviewed_by IS NULL) = (reviewed_at IS NULL)`; `COLLATE utf8mb4_bin`; `JSON_TYPE = 'ARRAY'` |
+| 22/11/2026 | Kiểm chứng MySQL lại (reset `eduai_lms_test`) | **171/171**: 23 migration; 16 CHECK (ma trận 16 tổ hợp `reviewed_*`; JSON mảng/object/vô hướng; `correct_answer` A–D chữ hoa); FK, UNIQUE, index; guard; rollback 9 → 1 với `SHOW CREATE TABLE` của `documents`, `quizzes`, `questions` giống hệt trước migration; chạy lại 23 migration |
+| 22/11/2026 | Chuẩn bị trên `eduai_lms` | Xác nhận database đích; **sao lưu bằng `mysqldump`** (file nằm ngoài repository, có SHA-256 và kiểm tra header/footer, đủ 18 `CREATE TABLE`); `migrate --pretend`: 62 câu SQL, chỉ 9 migration P0.2a, không có thao tác xóa dữ liệu |
+| 22/11/2026 | **Chạy thật trên `eduai_lms`** | 9/9 DONE, batch 5; 23 migration, 24 bảng, 16 CHECK `ENFORCED`; schema 24/24 bảng giống `eduai_lms_test`; số dòng các bảng có sẵn không đổi (chỉ `migrations` 14 → 23); 6 bảng mới rỗng |
+
+Quay lại (chỉ khi được duyệt riêng): `migrate:rollback` gỡ nguyên batch 5 (guard chặn khi đã có dữ liệu), hoặc
+khôi phục từ bản sao lưu với database đích chỉ định tường minh (bản dump không chứa `CREATE DATABASE`/`USE`).
+
+## 4. Quy tắc nghiệp vụ
+
+### 4.1 Vòng đời khóa học và lịch sử trạng thái (F6, F7)
+| Chuyển trạng thái | Ai | Điều kiện | Ghi `course_status_histories` |
+|---|---|---|---|
+| Tạo → `draft` | Admin | `title`, `subject` hợp lệ | `NULL → draft` |
+| `draft` → `published` | Admin | Đạt toàn bộ điều kiện mục 4.2; đặt `published_at = now()` | `draft → published` |
+| `published` → `draft` (gỡ công bố) | Admin | Bắt buộc lý do | `published → draft` + `reason` |
+| Soft delete | Admin | **Chưa có enrollment nào**; không phải trạng thái (không ghi lịch sử trạng thái) | – |
+
+- Gỡ công bố: sinh viên đã có enrollment (kể cả `completed`) vẫn truy cập khóa học để học/ôn tập; khóa học không còn
+  trong danh mục; không nhận đăng ký mới. Sinh viên chưa đăng ký nhận **404**.
+- `course_status_histories` append-only: không có `updated_at`, không có API sửa/xóa, FK restrict chặn xóa khóa học
+  vật lý. CHECK: `chk_course_status_histories_changed`: `from_status IS NULL OR from_status <> to_status`;
+  `chk_course_status_histories_reason`: `NOT (from_status = 'published' AND to_status = 'draft') OR reason IS NOT NULL`.
+- Ghi lịch sử cùng transaction với thay đổi `courses.status`.
+
+### 4.2 Điều kiện công bố khóa học (service backend)
+Service kiểm tra trong **một transaction**, khóa bản ghi khóa học bằng `SELECT … FOR UPDATE` (`lockForUpdate`) để hai
+request công bố/sửa đồng thời không vượt điều kiện. Không có tham số nào bỏ qua kiểm tra.
+
+1. Khóa học chưa bị soft delete.
+2. Đang ở `draft`.
+3. `title`, `subject` hợp lệ (không rỗng, đúng giới hạn độ dài).
+4. Có `course_completion_requirements` với giá trị hợp lệ (mục 8.1).
+5. Có ít nhất **một** học liệu đang dùng: `course_documents.retired_at IS NULL` và `documents` có `scope = 'course'`,
+   `deleted_at IS NULL`.
+6. Có ít nhất **một** `course_quizzes.is_required = true`, và **mọi** quiz bắt buộc:
+7. có `scope = 'course'`, `generated_by_ai = true`, `review_status = 'approved'`, `deleted_at IS NULL`;
+8. có `question_count ≥ 5` **và** số câu hỏi hợp lệ thực tế ≥ 5 (cấu trúc `choices_json`, `correct_answer` A–D, `explanation`);
+9. có `quizzes.document_id` thuộc `course_documents` của **chính** khóa học đó, liên kết đang dùng
+   (`retired_at IS NULL`) và tài liệu nguồn chưa bị soft delete.
+
+Không đạt → **422** `{ code: "course_not_publishable", failed_conditions: [...] }` (liệt kê mọi điều kiện chưa đạt).
+
+**Khi khóa học đang `published`**, mọi thao tác sau chạy lại kiểm tra trong cùng transaction và bị từ chối (422)
+nếu làm khóa học không còn đạt điều kiện: ngừng sử dụng học liệu đang dùng cuối cùng hoặc tài liệu nguồn của quiz
+bắt buộc (mục 4.3.1), bỏ `is_required` của quiz bắt buộc cuối cùng, đổi `title`/`subject` thành không hợp lệ, làm
+sai `course_completion_requirements`.
+
+### 4.2.1 Khóa điều kiện cấp chứng chỉ sau enrollment đầu tiên (C2 – đã duyệt)
+Từ khi khóa học có **enrollment đầu tiên** (bất kể khóa học đang `published` hay đã gỡ công bố), backend từ chối
+(422 `course_structure_locked`) mọi thao tác thay đổi điều kiện cấp chứng chỉ của enrollment hiện hữu:
+
+| Bị khóa | Chi tiết |
+|---|---|
+| `course_quizzes.is_required` | Không đổi giá trị của **bất kỳ** dòng nào (không thêm quiz bắt buộc, không bỏ cờ bắt buộc) |
+| Quiz bắt buộc | Không soft delete quiz; không xóa dòng `course_quizzes` của nó; không đổi `quizzes.document_id` của nó; không ngừng sử dụng tài liệu nguồn của nó (4.3.1) |
+| Dòng liên kết của quiz bắt buộc | Không đổi `course_quizzes.course_id` (chuyển quiz sang khóa học khác) hay `course_quizzes.quiz_id` (thay quiz bắt buộc bằng quiz khác qua việc sửa dòng liên kết) |
+| `course_completion_requirements` | Không đổi `min_final_score`, `required_learning_material_percent`, `video_watch_threshold_percent`; không xóa |
+
+Vẫn được phép (không đổi điều kiện cấp chứng chỉ): sửa `title`, `description`, `level`, ảnh bìa; thêm quiz **không bắt
+buộc** đã duyệt; thêm/sắp xếp học liệu; ngừng sử dụng học liệu theo 4.3.1; gỡ công bố/công bố lại.
+
+Chống race condition: tạo enrollment (4.6) và mọi thao tác ở bảng trên đều chạy trong transaction có
+`lockForUpdate` trên dòng `courses`, rồi mới kiểm tra `EXISTS enrollments` → không thể vừa đăng ký vừa đổi quiz bắt
+buộc cùng lúc. Không thêm cột/bảng: trạng thái "đã khóa" suy ra từ việc có enrollment.
+
+**Ghi nhận cho tương lai (chưa thiết kế, chưa duyệt):** nhu cầu thay đổi chương trình học sau khi đã có người học
+cần cơ chế **phiên bản khóa học** (versioning). Không triển khai trong P0.2/P0.3; hiện tại muốn đổi chương trình thì
+tạo khóa học mới.
+
+### 4.3 Học liệu cá nhân và học liệu khóa học (F5)
+| | `documents.scope = 'personal'` | `documents.scope = 'course'` |
+|---|---|---|
+| Ai tạo | Sinh viên (API `/api/documents` hiện có) | Admin (API admin, P0.2b) |
+| `user_id` | Sinh viên chủ sở hữu | Admin tải lên |
+| Ai truy cập | Chỉ chủ sở hữu | Admin; sinh viên có enrollment của khóa học chứa học liệu |
+| Gắn vào khóa học | **Không bao giờ** (backend chặn) | Qua `course_documents` |
+| Xóa | Chưa có quiz (kể cả quiz đã soft delete) hoặc dữ liệu liên quan → **xóa bản ghi + file vật lý**; đã có → **soft delete**, giữ file và dữ liệu lịch sử, ẩn khỏi danh sách | Không xóa vật lý. Soft delete **chỉ khi không còn dòng `course_documents` nào** trỏ tới (kể cả dòng đã ngừng sử dụng). Học liệu lỗi trong khóa học → ngừng sử dụng (4.3.1) |
+
+- API tài liệu cá nhân phải lọc **cả** `user_id = người gọi` **và** `scope = 'personal'`, bỏ bản ghi đã soft delete.
+- "Dữ liệu liên quan" ở P0.2 là `quizzes`; từ P0.3 gồm thêm `study_activities`, `ai_recommendations`.
+
+### 4.3.1 Ngừng sử dụng học liệu trong khóa học (R8 – **đã duyệt** 20/11/2026, D1)
+**ERD v2.2 ban đầu chưa đủ:** `course_documents` chỉ có `course_id`, `document_id`, `sort_order`; muốn ẩn học liệu
+thì phải xóa liên kết (mất lịch sử) hoặc soft delete `documents` (ẩn với **mọi** sinh viên, kể cả người đã đăng ký).
+**Thay đổi đã duyệt:** thêm vào `course_documents` 3 cột `retired_at`, `retired_by` (FK users, restrict),
+`retired_reason`, cùng CHECK "cùng NULL hoặc cùng có giá trị". Không thêm bảng, không thêm migration (cột nằm trong
+migration 3 – tạo bảng mới, vẫn đúng kế hoạch 9 migration), không đụng dữ liệu hiện có.
+
+| Thao tác | Điều kiện | Kết quả |
+|---|---|---|
+| Ngừng sử dụng (retire) | Admin; bắt buộc lý do; liên kết đang dùng; không được ngừng sử dụng **học liệu đang dùng cuối cùng** khi khóa học `published` **hoặc đã có enrollment**; không được ngừng sử dụng **tài liệu nguồn của quiz bắt buộc** khi khóa học `published` hoặc đã có enrollment (mục 4.2, 4.2.1) | Đặt `retired_at = now()`, `retired_by`, `retired_reason`. **Một chiều** (không khôi phục; muốn dùng lại thì gắn học liệu mới) |
+| Gỡ hẳn liên kết (DELETE) | Khóa học **chưa có enrollment nào** | Xóa dòng `course_documents` (chưa phát sinh lịch sử) |
+| Thay thế học liệu lỗi | – | Tải học liệu mới, gắn vào khóa học, rồi ngừng sử dụng học liệu cũ |
+
+Quyền xem học liệu của một enrollment (backend, mọi API học liệu khóa học):
+
+```
+course_documents.retired_at IS NULL
+OR enrollments.enrolled_at < course_documents.retired_at
+```
+
+- Người đăng ký **sau** thời điểm ngừng sử dụng: không thấy học liệu đó.
+- Người đã đăng ký **trước** đó: vẫn thấy và truy cập (kể cả khi khóa học đã gỡ công bố); tiến độ
+  (`enrollment_document_progress`, P0.3) không bị xóa hay đổi.
+- Admin vẫn thấy mọi liên kết (kèm trạng thái ngừng sử dụng).
+- Liên kết, học liệu và file đều được giữ; FK restrict chặn xóa `documents` khi còn liên kết.
+- Học liệu ngừng sử dụng không được dùng làm nguồn cho quiz AI mới.
+
+### 4.3.2 Tỷ lệ hoàn thành học liệu khi có học liệu ngừng sử dụng (C1 – đã duyệt, triển khai P0.3)
+Quy tắc đã duyệt: học liệu ngừng sử dụng **không tính vào mẫu số**; sinh viên cũ vẫn truy cập; không xóa lịch sử tiến
+độ; **không làm giảm** tỷ lệ đã ghi nhận, không làm mất trạng thái hoàn thành.
+
+Áp dụng nguyên văn "bỏ học liệu ngừng sử dụng khỏi cả tử số và mẫu số" sẽ **làm giảm** tỷ lệ khi học liệu bị ngừng
+sử dụng là học liệu sinh viên **đã hoàn thành** (ví dụ 1/2 = 50% → ngừng sử dụng học liệu đã xong → 0/1 = 0%). Vì vậy
+dùng định nghĩa sau cho một enrollment E (tính ở backend, chỉ trên các liên kết E được xem – mục 4.3.1):
+
+| Tập | Định nghĩa |
+|---|---|
+| Học liệu đang dùng | `course_documents.retired_at IS NULL` |
+| Học liệu ngừng sử dụng E đã hoàn thành | `retired_at IS NOT NULL` và `enrollment_document_progress.is_completed = true` của E (hoàn thành trước hay sau thời điểm ngừng sử dụng đều được, vì E vẫn truy cập được) |
+| **Mẫu số** D(E) | Học liệu đang dùng **+** học liệu ngừng sử dụng E đã hoàn thành |
+| **Tử số** N(E) | Số học liệu trong D(E) mà E đã hoàn thành |
+| Tỷ lệ | `floor(N(E) / D(E) × 100)` |
+
+Hệ quả:
+- Học liệu ngừng sử dụng mà E **chưa** hoàn thành: không tính (không bắt học học liệu lỗi) → tỷ lệ chỉ tăng hoặc giữ nguyên.
+- Học liệu ngừng sử dụng mà E **đã** hoàn thành: vẫn ở cả tử và mẫu → tỷ lệ không giảm.
+- Ví dụ: E hoàn thành A, chưa xong B (1/2 = 50%). Ngừng sử dụng A → D = {B, A}, N = 1 → 50%. Ngừng sử dụng B → D = {A}, N = 1 → 100%.
+- `D(E) ≥ 1` luôn đúng: không được ngừng sử dụng học liệu đang dùng cuối cùng khi khóa học đã có enrollment (4.3.1).
+- `enrollment_document_progress` không bao giờ bị xóa hay đặt lại `is_completed = false`.
+
+Enrollment đã `completed` và enrollment đang `in_progress` không mâu thuẫn:
+| Enrollment | Cách dùng tỷ lệ |
+|---|---|
+| `in_progress` | Tính trực tiếp theo công thức trên mỗi lần kiểm tra điều kiện (P0.3) |
+| `completed` | **Không tính lại** để quyết định trạng thái: `status = 'completed'` không bao giờ quay về `in_progress`; tỷ lệ đã ghi nhận nằm trong snapshot `certificates.learning_material_percent` và không đổi khi học liệu bị ngừng sử dụng, thêm mới hay khóa học bị gỡ công bố. Ôn tập không đổi tiến độ (4.7) |
+
+**Ngoài phạm vi C1 (ghi nhận, cần chốt ở P0.3 – mục 11):** **thêm học liệu mới** sau khi khóa học đã có enrollment
+làm tăng mẫu số của enrollment `in_progress`, nên tỷ lệ hiện tại của họ có thể giảm.
+
+### 4.4 Quiz do AI tạo và quy trình duyệt (F1, F2, F13)
+`created_by` là **người yêu cầu** tạo quiz (admin với quiz khóa học, sinh viên với quiz cá nhân); `generated_by_ai`
+và `ai_model` mô tả AI. Không có endpoint tạo quiz thủ công hay thêm/sửa/xóa câu hỏi.
+
+```
+AI tạo xong ──▶ pending ──(admin duyệt)──▶ approved
+                   │
+                   └────(admin từ chối + lý do)──▶ rejected ──▶ admin yêu cầu AI tạo quiz MỚI
+```
+
+- Chuyển trạng thái **một chiều**, chỉ admin, chỉ từ `pending`; dùng UPDATE có điều kiện
+  `WHERE review_status = 'pending'` để hai admin không duyệt/từ chối cùng lúc.
+- Duyệt: `reviewed_by`, `reviewed_at` bắt buộc; `review_note` tùy chọn. Từ chối: `review_note` bắt buộc (1–1000 ký tự).
+- Quiz bị từ chối được **giữ lại** làm lịch sử (không xóa), không hiển thị cho sinh viên, không thể bắt buộc.
+- Chỉ quiz `approved` có `question_count ≥ 5` mới được đặt `course_quizzes.is_required = true` (backend kiểm tra
+  khi đặt cờ – MySQL không ràng buộc được giữa hai bảng). Vì `approved` là trạng thái cuối, quiz đã là bắt buộc
+  không thể quay về `pending`/`rejected`; quiz đang bắt buộc không được soft delete.
+- Sau enrollment đầu tiên, `is_required` của mọi quiz trong khóa học bị khóa (4.2.1).
+- Quiz cá nhân (`scope = 'personal'`): `review_status`, `reviewed_by`, `reviewed_at`, `review_note` đều NULL; chỉ
+  `created_by` truy cập; admin không xem; không gắn vào khóa học. (Schema hỗ trợ; API quiz cá nhân ngoài P0.2.)
+- Sinh viên (P0.2): chỉ thấy danh sách quiz `approved`, chưa xóa của khóa học đã đăng ký: tiêu đề, số câu,
+  bắt buộc hay không. Không thấy câu hỏi, đáp án, giải thích, `ai_model`, dữ liệu duyệt. Làm bài: P0.3.
+
+CHECK trên `quizzes`:
+| Tên | Biểu thức |
+|---|---|
+| `chk_quizzes_question_count` | `question_count BETWEEN 5 AND 20` |
+| `chk_quizzes_ai_metadata` | `generated_by_ai = 0 OR (ai_model IS NOT NULL AND generated_at IS NOT NULL)` |
+| `chk_quizzes_scope_review` | `(scope = 'course') = (review_status IS NOT NULL)` |
+| `chk_quizzes_reviewed` | `(COALESCE(review_status, 'none') IN ('approved','rejected')) = (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL) AND (reviewed_by IS NULL) = (reviewed_at IS NULL)` – `pending` hoặc NULL ⇒ `reviewed_by`, `reviewed_at` đều NULL; `approved`/`rejected` ⇒ đều có giá trị; hai cột luôn cùng NULL hoặc cùng có giá trị (vế thứ hai bổ sung sau kiểm chứng MySQL 20/11/2026: thiếu nó thì `pending`/NULL kèm chỉ một trong hai cột vẫn lọt) |
+| `chk_quizzes_reject_note` | `review_status <> 'rejected' OR review_note IS NOT NULL` |
+| `chk_quizzes_course_ai` | `scope <> 'course' OR generated_by_ai = 1` |
+
+### 4.5 Câu hỏi (F9)
+- Mỗi quiz 5–20 câu. `quizzes.question_count` là **dữ liệu do backend duy trì** (R2):
+  - ghi trong **cùng transaction** với các dòng `questions`, bằng đúng số câu đã lưu;
+  - không có API thêm/sửa/xóa câu hỏi, nên sau khi lưu số dòng không đổi;
+  - backend kiểm tra lại `question_count = COUNT(questions)` khi duyệt quiz, khi đặt `is_required` và khi công bố
+    khóa học; lệch → coi quiz không hợp lệ (không duyệt/không cho bắt buộc/không công bố);
+  - CHECK MySQL `chk_quizzes_question_count` chỉ giới hạn giá trị 5–20, **không** đếm được số dòng ở bảng
+    `questions`; test backend phải có ca lệch số câu.
+- `choices_json`: mảng đúng 4 phần tử theo thứ tự A–D, `text` không rỗng, không trùng nhau:
+
+  ```json
+  [{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}]
+  ```
+- `correct_answer`: CHAR(1), key của đáp án đúng duy nhất (`A`/`B`/`C`/`D`, R3). Vì `choices_json` luôn đủ 4 key
+  A–D theo thứ tự (backend kiểm tra), mọi giá trị hợp lệ của `correct_answer` đều trỏ tới một lựa chọn có thật.
+- `explanation`: bắt buộc, không rỗng.
+- MySQL kiểm tra: JSON hợp lệ (kiểu cột `JSON`), là **mảng** (`JSON_TYPE = 'ARRAY'` – object 4 khóa hay giá trị
+  vô hướng bị từ chối) có đúng 4 phần tử (`JSON_LENGTH = 4`); `correct_answer` so sánh nhị phân
+  (`COLLATE utf8mb4_bin`) nên chỉ nhận `A`–`D` chữ hoa (collation cột `utf8mb4_unicode_ci` không phân biệt hoa
+  thường). Cấu trúc từng phần tử (`key`, `text`) vẫn do backend kiểm tra.
+
+### 4.6 Đăng ký khóa học (F14)
+- Chỉ `student`; chỉ khóa học `published`, chưa soft delete.
+- Đã có enrollment → trả enrollment hiện có, **HTTP 200**; lần đầu → tạo mới, HTTP 201.
+- Hai request đồng thời: UNIQUE(`user_id`, `course_id`) chặn bản ghi thứ hai; backend bắt lỗi unique, đọc lại và trả
+  enrollment hiện có (200).
+- Tạo enrollment chạy trong transaction có `lockForUpdate` trên dòng `courses` (kiểm tra lại `published`, chưa xóa)
+  để không chạy song song với thao tác công bố/gỡ công bố hay thay đổi bị khóa ở 4.2.1.
+- Không có API hủy/xóa enrollment. `status = 'completed'` chỉ được đặt bởi logic hoàn thành ở P0.3.
+
+### 4.7 Học lại để ôn tập
+| Quy tắc | Cách bảo đảm |
+|---|---|
+| Không tạo enrollment mới | UNIQUE(`user_id`, `course_id`); đăng ký lại trả enrollment cũ (F14) |
+| Không reset tiến độ chính thức | P0.3: sau khi enrollment `completed`, không thay đổi `is_completed`, `completed_at`, `completion_method` của `enrollment_document_progress` |
+| Không đổi điểm chính thức | Điểm chứng chỉ chỉ tính từ `submissions.attempt_type = 'official'` |
+| Không đổi/thu hồi/cấp lại chứng chỉ | UNIQUE(`certificates.enrollment_id`); ôn tập không gọi logic cấp chứng chỉ |
+| Được xem lại tài liệu, video, nội dung | Quyền truy cập dựa trên enrollment (mọi trạng thái), kể cả khóa học đã gỡ công bố |
+| Được làm lại quiz | P0.3: tạo `submissions` mới với `attempt_type = 'practice'` |
+| Phân biệt kết quả ôn tập và chính thức | Cột `submissions.attempt_type` enum('official','practice'), không có giá trị mặc định – backend tự xác định |
+| Không dùng kết quả ôn tập cho hoàn thành/chứng chỉ | Truy vấn điều kiện lọc `attempt_type = 'official'` |
+| Không ghi đè lịch sử chính thức | Mỗi lượt làm là một dòng mới; không có API sửa/xóa bài làm |
+
+Quy tắc `attempt_type` (đã duyệt, R7) – **backend tự xác định, không nhận từ client**:
+| Loại quiz | Điều kiện | `enrollment_id` | `attempt_type` |
+|---|---|---|---|
+| Quiz khóa học | Enrollment của **chính** người làm, quiz thuộc khóa học của enrollment, enrollment `in_progress` | id enrollment | `official` |
+| Quiz khóa học | Như trên, enrollment `completed` | id enrollment | `practice` |
+| Quiz khóa học | Không có enrollment hợp lệ | – | **Từ chối** (403/404), không tạo bài làm |
+| Quiz cá nhân | Người làm = `quizzes.created_by` | NULL | `practice` |
+
+Chỉ `official` được tính vào tiến độ, điểm và điều kiện cấp chứng chỉ. CHECK:
+`enrollment_id IS NOT NULL OR attempt_type = 'practice'`; khóa ngoại ghép (`enrollment_id`, `user_id`) →
+`enrollments(id, user_id)` bảo đảm bài làm thuộc enrollment của chính người làm.
+**Phần này là hạng mục P0.3** (cột chưa tồn tại; bảng `submissions` hiện chưa có `enrollment_id`).
+
+### 4.8 Điều kiện hoàn thành và chứng chỉ (P0.3)
+`course_completion_requirements` (một bộ cho mỗi khóa học):
 | Cột | Ý nghĩa | Miền giá trị |
 |---|---|---|
-| `required_learning_material_percent` | % số học liệu của khóa học sinh viên phải hoàn thành để đủ điều kiện chứng chỉ | 0–100 |
-| `video_watch_threshold_percent` | % thời lượng **một** video phải được xem (độ phủ không trùng) để video đó được tính là hoàn thành | 1–100 |
+| `min_final_score` | Điểm tối thiểu để cấp chứng chỉ | DECIMAL(5,2), 0.00–100.00 |
+| `required_learning_material_percent` | % số học liệu của khóa học phải hoàn thành | 0–100 |
+| `video_watch_threshold_percent` | % thời lượng **một** video phải xem để video đó tính là hoàn thành | 1–100 |
 
-Điều kiện cấp chứng chỉ (kiểm tra trong transaction):
-0. Khóa học có **ít nhất một** `course_quizzes.is_required = true`. Kiểm tra ở hai thời điểm: khi admin **công bố**
-   khóa học (không cho `published` nếu thiếu quiz bắt buộc hoặc thiếu `course_completion_requirements`) và khi
-   **cấp** chứng chỉ (phòng trường hợp quiz bắt buộc bị gỡ sau khi công bố). Ràng buộc này nằm ở backend, MySQL
-   không biểu diễn được bằng khóa ngoại/CHECK.
-1. Mọi quiz bắt buộc có ít nhất một bài làm có `submissions.enrollment_id` = enrollment đang xét. Bài luyện tập
-   cá nhân (`enrollment_id` NULL) không được tính. Thiếu bài làm của một quiz bắt buộc → **chưa đủ điều kiện**
-   (không tính là 0 điểm).
-2. `final_score` = trung bình cộng **điểm cao nhất** của từng quiz bắt buộc, tính bằng số thập phân chính xác
-   (không dùng float), làm tròn **2 chữ số, half-up**, lưu DECIMAL(5,2); so sánh `final_score >= min_final_score`
-   sau khi làm tròn. Ví dụ: A (70, 85, 80 → 85), B (60, 90 → 90), C (80) → (85 + 90 + 80) / 3 = **85.00**.
-3. `learning_material_percent` = số học liệu của khóa học có `is_completed = true` / tổng học liệu trong
-   `course_documents` × 100 (làm tròn xuống) ≥ `required_learning_material_percent`.
+Điều kiện cấp chứng chỉ (P0.3, trong transaction, chỉ dùng bài `official`):
+0. Khóa học có ≥ 1 quiz bắt buộc (kiểm tra khi công bố và khi cấp).
+1. Mọi quiz bắt buộc có ít nhất một bài `official` của enrollment đang xét; thiếu → chưa đủ điều kiện (không tính 0 điểm).
+2. `final_score` = trung bình cộng điểm cao nhất (`official`) của từng quiz bắt buộc, số thập phân chính xác, làm
+   tròn half-up 2 chữ số, so sánh `≥ min_final_score`. Ví dụ: A (70, 85, 80 → 85), B (60, 90 → 90), C (80) → **85.00**.
+3. `learning_material_percent` = `floor(N(E) / D(E) × 100)` theo mục 4.3.2 (học liệu ngừng sử dụng mà E chưa hoàn
+   thành không tính; mẫu số ≥ 1) ≥ `required_learning_material_percent`.
 
-### 3.2 Hoàn thành tài liệu (PDF/DOCX/PPTX/TXT)
-`is_completed` chỉ chuyển `true` qua API "xác nhận hoàn thành" do chính chủ enrollment gọi; backend kiểm tra
-enrollment thuộc user và học liệu thuộc khóa học; ghi `completion_method = 'student_confirmation'`, `completed_at`.
-Không nhận `is_completed` từ client.
+Điều kiện cấp chứng chỉ (quiz bắt buộc và `course_completion_requirements`) không đổi sau enrollment đầu tiên (4.2.1).
 
-### 3.3 Theo dõi xem video
-Phân biệt **phiên xem** (`video_watch_sessions`), **nhịp báo** (`video_watch_heartbeats` – dữ liệu gốc, có thể
-kiểm tra lại) và **tiến độ tổng hợp** (`enrollment_document_progress` – dẫn xuất, có thể tính lại từ nhịp báo).
+### 4.8.1 Thu hồi / khôi phục chứng chỉ – phạm vi dữ liệu của admin (C3 – đã duyệt, triển khai P0.3)
+- Chỉ admin; **bắt buộc lý do** cho cả thu hồi và khôi phục; ghi `certificate_status_histories` (append-only) trong
+  cùng transaction với việc cập nhật **cùng bản ghi** `certificates` (`status`, `revoked_at`); giữ mã chứng chỉ.
+- **Không xóa** chứng chỉ (không có API xóa; FK restrict; không soft delete).
 
-Luồng:
-1. Sinh viên bấm phát → `POST` bắt đầu phiên: backend kiểm tra enrollment + học liệu thuộc khóa học, tạo
-   `session_token` (UUID do máy chủ cấp), đặt `active_key = "{enrollment_id}:{document_id}"`. Phiên active cũ của
-   cùng cặp bị đóng (`ended`, `active_key = NULL`). Cột `active_key` UNIQUE (MySQL cho phép nhiều NULL) bảo đảm
-   **chỉ một phiên active** ở mức database → mở nhiều tab không làm tăng tốc độ ghi nhận.
-2. Client gửi nhịp báo định kỳ (vd 10–15 giây): `session_token`, `sequence_no`, đoạn `[from, to]` vừa phát.
-3. Backend **không tin số giây client tự khai**:
-   - `server_elapsed_ms` = thời gian máy chủ tự đo giữa nhịp này và nhịp được chấp nhận trước đó;
-   - độ dài được ghi nhận ≤ `server_elapsed × tốc độ phát tối đa cho phép` (cấu hình) + dung sai nhỏ; phần vượt
-     bị cắt (`clamped`);
-   - `from` lệch xa vị trí cuối đã ghi nhận (tua) → chỉ ghi nhận từ vị trí mới, **không** cộng đoạn bị bỏ qua;
-   - kẹp vào `[0, duration_seconds]`; `sequence_no` trùng (UNIQUE) hoặc phiên không active → `rejected`;
-   - mọi nhịp, kể cả bị từ chối, được lưu kèm `result`, `reject_reason` để kiểm tra lịch sử.
-4. Đoạn được ghi nhận gộp vào `watched_segments` (danh sách đoạn không chồng lấn) → `watched_seconds` = tổng độ dài
-   các đoạn đã gộp: xem lại một đoạn **không cộng trùng**.
-5. Hoàn thành khi `watched_seconds / duration_seconds × 100 ≥ video_watch_threshold_percent` →
-   `completion_method = 'watch_time'`.
-6. Phiên không có nhịp báo quá thời hạn (cấu hình) → `expired`.
+| Admin **được** xem | Nguồn dữ liệu |
+|---|---|
+| Mã chứng chỉ | `certificates.certificate_code` |
+| Tên sinh viên | `certificates.student_name_snapshot` (tên lúc cấp) |
+| Email sinh viên | `users.email` qua `certificates.user_id` |
+| Tên khóa học | `certificates.course_title_snapshot` |
+| Ngày cấp | `certificates.issued_at` |
+| Trạng thái | `certificates.status` (`issued` / `revoked`) |
+| Lý do thu hồi / khôi phục, người thực hiện, thời điểm | `certificate_status_histories.reason`, `performed_by` (tên admin), `performed_at` (và `certificates.revoked_at`) |
 
-Giới hạn: mọi dữ liệu vẫn xuất phát từ client – một script giả lập nhịp báo **theo thời gian thực** vẫn được ghi
-nhận. Cơ chế trên chặn tua, cộng trùng, khai khống số giây và chạy song song nhiều tab, nhưng **không chống gian lận
-tuyệt đối**. Với video YouTube, `duration_seconds` do admin nhập (hoặc lấy từ YouTube API nếu được duyệt sau).
+| Admin **không** được xem | Lý do |
+|---|---|
+| `final_score`, `learning_material_percent` | Điểm và tiến độ cá nhân (R5) |
+| Bài làm, câu trả lời, điểm từng quiz, tiến độ từng học liệu | Dữ liệu học tập cá nhân |
+| `file_path` | Đường dẫn nội bộ |
+| Thông tin hồ sơ khác của sinh viên (MSSV, ngày sinh, điện thoại…) | Không cần cho thao tác thu hồi |
 
-### 3.4 Quiz cá nhân và quiz khóa học
-| | `scope = 'personal'` | `scope = 'course'` |
+Resource admin cho chứng chỉ chỉ chứa các trường "được xem" ở trên (liệt kê tường minh, không trả cả model). Cách admin
+tìm chứng chỉ cần thu hồi (tra theo mã hay danh sách theo khóa học) chốt khi thiết kế API P0.3 (mục 11).
+
+### 4.9 Học liệu video và theo dõi xem (P0.3 – F4)
+Giữ nguyên thiết kế v2.1 (phiên xem, nhịp báo do máy chủ đo, gộp đoạn không trùng, một phiên active cho mỗi
+enrollment–học liệu, không chống gian lận tuyệt đối). Khi triển khai P0.3 cần thêm: cột video của `documents`, file
+metadata → nullable, CHECK theo `material_type`/`video_source`, và chốt cấu hình (chu kỳ nhịp báo, dung sai, tốc độ
+phát tối đa, thời hạn phiên, cách lấy `duration_seconds` của YouTube). Trong P0.2 backend chỉ nhận
+`material_type = 'document'`.
+
+## 5. Tích hợp AI tạo quiz (F8) – thiết kế, chưa triển khai
+
+| Hạng mục | Thiết kế |
+|---|---|
+| Cách gọi | Đồng bộ trong request admin; Laravel HTTP Client (`Http::timeout(60)`); không cài package |
+| Cấu hình | `config/services.php` → `openai.api_key`, `openai.model`, `openai.timeout` (60), `openai.base_url`; giá trị lấy từ biến môi trường (`OPENAI_API_KEY`, `OPENAI_MODEL`) do chủ dự án tự thêm. Không hardcode key/model trong controller |
+| Chưa cấu hình key/model | **503** `ai_not_configured`; không tạo quiz giả |
+| Đầu vào | `document_id` thuộc `course_documents` của khóa học, `scope = 'course'`, chưa xóa, **đã trích xuất có văn bản**; `question_count` 5–20; nội dung gửi đi cắt theo giới hạn ký tự cấu hình |
+| Đầu ra AI | JSON theo schema cố định (tiêu đề, danh sách câu hỏi: `content`, 4 lựa chọn A–D, `correct_answer`, `explanation`) |
+| Kiểm tra | Đúng số câu yêu cầu, quy tắc mục 4.5, giới hạn độ dài; sai → **502** `ai_invalid_response`, không lưu gì |
+| Lỗi mạng / quá thời gian | Timeout → **504** `ai_timeout`; lỗi từ nhà cung cấp → **502** `ai_unavailable`; không lưu gì |
+| Lưu | Một transaction: `quizzes` (`scope = 'course'`, `created_by` = admin, `generated_by_ai = true`, `ai_model`, `generated_at`, `review_status = 'pending'`, `question_count`) + `questions` + `course_quizzes` (`is_required = false`) |
+| Rate limit | 5 yêu cầu/phút cho mỗi admin (đã duyệt, R6); vượt → 429 |
+| Log | Không ghi API key, nội dung tài liệu, prompt hay phản hồi AI; chỉ ghi loại lỗi và id khóa học/tài liệu |
+| Test | Luôn dùng `Http::fake()`; không gọi OpenAI thật trong test |
+
+### 5.1 Điều kiện bắt buộc kiểm tra trước khi triển khai P0.2c (R9, D2)
+**P0.2c chưa được phép triển khai.** Request tạo quiz có thể kéo dài tới 60 giây chờ AI. Mọi giới hạn thời gian trên
+đường đi của request phải **lớn hơn** 60 giây cộng thời gian xử lý; nếu không, request bị cắt giữa chừng dù AI vẫn trả
+kết quả. Chưa sửa gì – chỉ ghi nhận. Không sửa `php.ini`, Laragon hay cấu hình hệ thống.
+
+Danh sách phải xác minh (chỉ đọc) trước P0.2c:
+| # | Hạng mục | Trạng thái |
 |---|---|---|
-| Ai tạo | Sinh viên (AI sinh từ học liệu mình được truy cập: tài liệu riêng hoặc học liệu khóa học đã đăng ký) | Admin |
-| Ai xem/làm | Chỉ `created_by` | Sinh viên có enrollment của khóa học chứa quiz (qua `course_quizzes`) |
-| Ai sửa/xóa | Chỉ `created_by` | Chỉ admin |
-| Admin xem | **Không** (dữ liệu riêng) | Có |
-| Gắn vào khóa học | Không được (backend chặn) | Qua `course_quizzes` |
-| Tính chứng chỉ | Không | Khi `is_required = true` và bài làm có `enrollment_id` |
+| 1 | PHP Web SAPI thực tế và file `php.ini` mà SAPI đó nạp (có thể khác `php.ini` của CLI) | Chưa xác minh |
+| 2 | `max_execution_time` hiệu lực của Web SAPI | Chưa xác minh |
+| 3 | Cách chạy ứng dụng khi demo (`php artisan serve` hay Apache/Nginx của Laragon) | Chưa xác minh |
+| 4 | Timeout web server / reverse proxy (vd `Timeout` của Apache, `fastcgi_read_timeout`/`proxy_read_timeout` của Nginx) | Chưa xác minh |
+| 5 | Timeout frontend và khả năng đặt timeout riêng cho API tạo quiz | Đã đọc: mặc định 30 giây; có thể đặt riêng theo request (upload đang làm vậy) |
 
-Quiz đã có bài làm: **không xóa vật lý** (soft delete `deleted_at`; FK `questions.quiz_id`,
-`submissions.quiz_id` restrict). Sửa câu hỏi/đáp án không đổi kết quả cũ nhờ `submission_answers.correct_answer_snapshot`.
+**Nếu không bảo đảm được 60 giây:** dừng và trình chủ dự án duyệt một phương án thay thế. Các hướng có thể trình (chưa
+chọn, chưa thiết kế chi tiết): (a) giới hạn thời gian riêng cho request tạo quiz trong code nếu server cho phép;
+(b) giảm timeout AI và số câu mỗi lần tạo; (c) chuyển sang xử lý bất đồng bộ (queue `database` + `queue:work`,
+frontend hỏi trạng thái) – thay đổi F8, cần đánh giá dữ liệu nhạy cảm trong payload job.
 
-### 3.5 Chứng chỉ
-- Cấp tự động trong **transaction**; `UNIQUE(enrollment_id)` → một enrollment chỉ có **một chứng chỉ logic**, chống
-  cấp trùng khi nhiều request đồng thời; ghi lịch sử `action = 'issue'`, `performed_by` NULL (hệ thống).
-- `certificate_code`: ngẫu nhiên ≥ 128 bit (vd 26 ký tự base32), duy nhất, khó đoán.
-- `student_name_snapshot`, `course_title_snapshot`, `final_score`, `learning_material_percent`: chốt tại thời điểm
-  cấp – đổi tên khóa học/sinh viên hoặc gỡ học liệu về sau không làm thay đổi chứng chỉ đã cấp.
-- Xem/tải: chỉ chủ sở hữu đã đăng nhập (`certificates.user_id = auth()->id()`), file private, không trả `file_path`;
-  `status = 'revoked'` → không cho tải. Không có trang xác minh công khai.
-- **Thu hồi/khôi phục** (chỉ admin, bắt buộc lý do): cập nhật **cùng bản ghi** (`status`, `revoked_at`), **không**
-  tạo mã mới; ghi `certificate_status_histories` (`performed_by`, `action`, `from_status`, `to_status`, `reason`,
-  `performed_at`). Sinh viên không tự khôi phục. `UNIQUE(enrollment_id)` vẫn đúng khi revoke → restore.
-- `certificate_status_histories`: **append-only** (không có API sửa/xóa); đề xuất CHECK
-  `action = 'issue' OR reason IS NOT NULL`.
-- Dư thừa `user_id`, `course_id` trong `certificates`: giữ để truy vấn "chứng chỉ của tôi"; nhất quán bảo đảm bằng
-  khóa ngoại ghép `(enrollment_id, user_id, course_id) → enrollments(id, user_id, course_id)`.
+| Giới hạn | Hiện trạng (đọc ngày 20/11/2026, chỉ đọc) | Cần làm trước P0.2c |
+|---|---|---|
+| `max_execution_time` của PHP **Web SAPI** | **Chưa xác minh.** `php.ini` đang nạp (bản `herd-lite`) **không đặt** `max_execution_time` → Web SAPI dùng mặc định của PHP (30 giây); CLI = 0 (không giới hạn, không phản ánh Web SAPI). **Trên Windows, giới hạn này tính theo thời gian thực, gồm cả thời gian chờ mạng** → 60 giây chờ AI có thể bị cắt ở giây 30 | Đo giá trị thực tế trên đúng server sẽ chạy (vd endpoint tạm/`phpinfo` trên môi trường dev, không commit); chọn phương án (giới hạn riêng cho request tạo quiz trong code hoặc cấu hình server) và **xin duyệt** – không tự sửa `php.ini` |
+| Timeout web server | **Chưa xác minh** (chưa xác định chạy bằng `php artisan serve` hay web server khác, vd Apache/Nginx của Laragon: `Timeout`, `fastcgi_read_timeout`) | Xác định server dùng khi demo, đọc cấu hình timeout |
+| Timeout HTTP client frontend | **Đã xác minh:** `frontend/src/services/http.js` đặt `timeout: 30000` (30 giây) mặc định cho mọi request | Request tạo quiz phải đặt timeout riêng lớn hơn (vd 90 giây), giống cách upload tài liệu đang đặt timeout riêng |
+| Timeout gọi AI | 60 giây (F8), cấu hình qua `openai.timeout` | Giữ nguyên |
 
-### 3.6 Học liệu dạng video
-- `material_type = 'document'`: file metadata bắt buộc (như hiện nay), private storage.
-- `material_type = 'video'`, `video_source = 'upload'`: file metadata + `duration_seconds` bắt buộc.
-- `material_type = 'video'`, `video_source = 'youtube'`: `video_url` + `duration_seconds` bắt buộc; file metadata
-  NULL (không tạo giá trị giả).
-- Kiểm tra ở backend (Form Request) và đề xuất CHECK constraint (MySQL ≥ 8.0.16).
+Nếu chưa xác minh được các giới hạn trên, **không triển khai P0.2c**.
 
-## 4. Bảo toàn dữ liệu – quy tắc xóa khóa ngoại
+## 6. Bảo toàn dữ liệu – quy tắc xóa khóa ngoại
 
-Nguyên tắc: dữ liệu làm **căn cứ học tập/chứng chỉ** không bao giờ bị xóa dây chuyền; dữ liệu **riêng tư thuần cá
-nhân** (không ảnh hưởng chứng chỉ) có thể xóa theo người dùng.
-
-**Rủi ro hiện tại (migration đang có):**
-- Xóa một `documents` → cascade xóa `quizzes` → cascade xóa `questions` và `submissions` (mất bài làm).
-- Xóa một `users` → cascade xóa `documents` → (như trên) và `submissions`.
-Với các bảng mới (chứng chỉ, tiến độ) chuỗi cascade này sẽ xóa căn cứ của chứng chỉ đã cấp → phải đổi.
-
-| Khóa ngoại | Hiện tại | Thiết kế | Lý do |
+| Khóa ngoại | Hiện tại (MySQL) | v2.2 | Giai đoạn |
 |---|---|---|---|
-| documents.user_id | cascade | **restrict** | học liệu khóa học/có quiz không bị xóa theo tài khoản |
-| quizzes.document_id | cascade | **restrict** | giữ quiz và bài làm |
-| questions.quiz_id | cascade | **restrict** | giữ căn cứ của `submission_answers` |
-| submissions.quiz_id / user_id | cascade | **restrict** | bài làm là dữ liệu lịch sử |
-| ai_recommendations.document_id | cascade, NOT NULL | **set null**, nullable | gợi ý không mất khi học liệu bị gỡ |
-| study_plans, learning_goals, ai_conversations, ai_recommendations, study_activities, learning_alerts → users | cascade | **giữ cascade** | dữ liệu riêng, không làm căn cứ chứng chỉ |
-| ai_messages.conversation_id | cascade | giữ cascade | thuộc cuộc trò chuyện |
-| Mọi FK của courses, course_*, enrollments, enrollment_document_progress, video_watch_*, submission_answers, certificates, certificate_status_histories | – | **restrict** | dữ liệu học tập/chứng chỉ |
-| learning_goals.course_id, study_activities.document_id, learning_alerts.learning_goal_id, ai_recommendations.submission_id | – | set null | tham chiếu phụ |
+| documents.user_id | cascade | **restrict** | P0.2a |
+| quizzes.document_id | cascade | **restrict** | P0.2a |
+| quizzes.created_by | – | restrict | P0.2a |
+| quizzes.reviewed_by, course_documents.retired_by | – | NO ACTION (InnoDB = RESTRICT; cột nằm trong CHECK nên không khai báo ON DELETE) | P0.2a |
+| questions.quiz_id | cascade | **restrict** | P0.2a |
+| courses.created_by; course_documents.*; course_completion_requirements.course_id; course_quizzes.*; enrollments.*; course_status_histories.* | – | restrict | P0.2a |
+| submissions.quiz_id / user_id | cascade | restrict | P0.3 |
+| ai_recommendations.document_id | cascade, NOT NULL | set null, nullable | P0.3 |
+| FK của enrollment_document_progress, video_watch_*, submission_answers, certificates, certificate_status_histories | – | restrict | P0.3 |
+| learning_goals.course_id, study_activities.document_id, learning_alerts.learning_goal_id, ai_recommendations.submission_id | – | set null | P0.3 |
+| study_plans, learning_goals, ai_conversations, ai_recommendations, study_activities, learning_alerts → users; ai_messages.conversation_id | cascade | giữ cascade (dữ liệu riêng, không làm căn cứ chứng chỉ) | – |
 
-Hệ quả: `courses`, `documents`, `quizzes` dùng **soft delete**; tài khoản đã có bài làm/enrollment/chứng chỉ
-không thể xóa vật lý (restrict) – chức năng xóa tài khoản hiện **ngoài phạm vi**, nếu cần sau này phải thiết kế
-vô hiệu hóa riêng. Không chuyển đổi hay xóa dữ liệu hiện có trong kế hoạch này.
+Sau P0.2a: xóa một tài liệu không còn kéo theo quiz/câu hỏi; tài liệu cá nhân có quiz chỉ soft delete (mục 4.3).
+**Còn lại đến P0.3:** `submissions` vẫn cascade theo `quizzes`/`users` – chấp nhận được vì bảng rỗng và P0.2 không có
+API nộp bài; phải đổi trước khi mở chức năng làm bài. Tài khoản có dữ liệu học tập không xóa vật lý được (restrict);
+chức năng xóa tài khoản ngoài phạm vi.
 
-## 5. Quyền truy cập (backend)
-- Học liệu cá nhân: chỉ chủ sở hữu (`documents.user_id`) – như hiện nay.
-- Học liệu khóa học: admin **hoặc** sinh viên có enrollment của khóa học chứa học liệu (Policy).
-- Quiz: theo bảng mục 3.4. Bài làm có `enrollment_id`: enrollment phải thuộc người làm bài và quiz phải nằm trong
-  `course_quizzes` của khóa học.
-- Phiên xem video/nhịp báo: chỉ chủ enrollment; `session_token` phải thuộc enrollment của người gọi.
-- Chứng chỉ: chủ sở hữu xem/tải; admin thu hồi/khôi phục.
-- Admin: quản lý khóa học/học liệu/quiz/điều kiện của khóa học; **không** xem dữ liệu cá nhân của sinh viên.
+## 7. Phân quyền và chống IDOR
 
-## 6. Kế hoạch migration đề xuất (thứ tự phụ thuộc) – CHƯA TẠO
+| Đối tượng | Admin | Student |
+|---|---|---|
+| Khóa học | CRUD (soft delete khi chưa có enrollment), công bố, gỡ công bố | Danh mục và chi tiết: chỉ `published`, chưa xóa; khóa học đã đăng ký: truy cập ở mọi trạng thái (trừ đã xóa). Draft/đã xóa/không đăng ký → **404** |
+| Học liệu khóa học | Tải lên, gắn, sắp xếp, trích xuất, ngừng sử dụng (4.3.1); gỡ liên kết/soft delete theo điều kiện mục 4.3 | Chỉ khi có enrollment của khóa học chứa học liệu và học liệu còn dùng hoặc ngừng sử dụng **sau** khi đăng ký |
+| Quiz khóa học | Yêu cầu AI tạo, xem toàn bộ (kể cả đáp án), duyệt/từ chối, đặt bắt buộc | P0.2: chỉ danh sách quiz `approved` của khóa học đã đăng ký; không có câu hỏi/đáp án/dữ liệu AI |
+| Tài liệu và quiz cá nhân | **Không** truy cập | Chỉ chủ sở hữu |
+| Chứng chỉ (P0.3) | Thu hồi/khôi phục kèm lý do; chỉ xem các trường ở mục 4.8.1 (không có `final_score`, `learning_material_percent`, `file_path`) | Chỉ chứng chỉ của chính mình; `revoked` → không tải |
+| Enrollment, tiến độ, điểm, bài làm | Chỉ **số lượng** enrollment của từng khóa học (R5). **Không** có API trả danh sách enrollment, thông tin cá nhân, tiến độ, điểm hay bài làm của từng sinh viên | Chỉ của chính mình |
 
-| # | Migration | Phụ thuộc | Rủi ro dữ liệu | Rollback |
-|---|---|---|---|---|
-| 1 | `alter_documents_for_materials`: file metadata nullable; thêm material_type, video_*, duration_seconds, thumbnail_path, deleted_at; FK user_id → restrict | – | Thấp (nới ràng buộc, thêm cột) | Được, **trừ khi** đã có video YouTube (file_* NULL) |
-| 2 | `create_courses_table` | users | Không | Được |
-| 3 | `create_course_documents_table` | courses, documents | Không | Được |
-| 4 | `create_enrollments_table` (+ UNIQUE(id,user_id,course_id)) | users, courses | Không | Được |
-| 5 | `create_enrollment_document_progress_table` | enrollments, documents | Không | Được |
-| 6 | `create_video_watch_sessions_table`, `create_video_watch_heartbeats_table` | enrollments, documents | Không | Được (mất lịch sử xem nếu đã có dữ liệu) |
-| 7 | `create_course_completion_requirements_table` (2 cột phần trăm + CHECK miền giá trị) | courses | Không | Được |
-| 8 | `alter_quizzes`: created_by, scope, deleted_at; FK document_id → restrict | users | Thấp nếu bảng rỗng; nếu có dòng cũ cần giá trị `created_by` (lấy từ `documents.user_id`) và `scope = 'personal'` | Được |
-| 9 | `create_course_quizzes_table` | courses, quizzes | Không | Được |
-| 10 | `alter_questions`: choices_json → JSON, explanation; FK quiz_id → restrict | – | **Trung bình**: dữ liệu VARCHAR không phải JSON hợp lệ làm ALTER thất bại → kiểm tra trước | Được (JSON → VARCHAR(255) có thể cắt) |
-| 11 | `alter_submissions`: score → DECIMAL(5,2), enrollment_id (+ FK ghép), timestamps; FK quiz_id/user_id → restrict | enrollments | Thấp–TB: FLOAT → DECIMAL làm tròn giá trị cũ | Được (có thể mất độ chính xác) |
-| 12 | `create_submission_answers_table` | submissions, questions | Không | Được |
-| 13 | `alter_learning_goals` thêm course_id, weekly_* | courses | Không | Được |
-| 14 | `create_study_activities_table` | users, documents | Không | Được |
-| 15 | `create_learning_alerts_table` | users, learning_goals | Không | Được |
-| 16 | `alter_ai_recommendations`: document_id nullable + set null, thêm submission_id | submissions | Thấp | Được nếu chưa có dòng document_id NULL |
-| 17 | `alter_ai_conversations` thêm created_at; `alter_ai_messages` content → LONGTEXT | – | Không | Được (LONGTEXT → TEXT có thể cắt) |
-| 18 | `create_certificates_table` (+ FK ghép, snapshot) | enrollments, users, courses | Không | Được |
-| 19 | `create_certificate_status_histories_table` (+ CHECK reason) | certificates, users | Không | Được |
+- Mọi kiểm tra ở backend (middleware `role` + Policy); frontend không phải lớp bảo vệ.
+- Trường không bao giờ nhận từ client: `user_id`, `role`, `created_by`, `scope` (đặt theo endpoint), `review_status`,
+  `reviewed_by`, `reviewed_at`, `generated_by_ai`, `ai_model`, `generated_at`, `question_count`, `published_at`,
+  `status` (chỉ đổi qua endpoint công bố/gỡ công bố), `enrolled_at`, `completed_at`, `is_completed`.
+- Route lồng nhau tìm trong phạm vi cha: `$course->documents()->findOrFail($id)`, `$course->quizzes()->findOrFail($id)`;
+  id chỉ nhận số (`whereNumber`); id của khóa học khác → 404.
+- Resource tách riêng admin/student; không bao giờ trả `file_path`, `cover_image_path` thô, nội dung trích xuất đầy
+  đủ khi không cần, đáp án hay dữ liệu AI nội bộ cho student.
 
-Đổi FK cascade → restrict cần `dropForeign` rồi tạo lại khóa ngoại – không đụng dữ liệu, nhưng thất bại nếu đang có
-dòng mồ côi (cần kiểm tra trước). Trước khi chạy (khi được duyệt): kiểm tra DB đúng `eduai_lms`, đếm dòng từng bảng
-bị sửa, `migrate:status`, sao lưu, `--pretend`, chạy từng migration đã duyệt. Model cần cập nhật tương ứng (8 model
-nghiệp vụ hiện còn rỗng; bảng không có `updated_at` phải khai báo `UPDATED_AT = null`).
+## 8. Ràng buộc, SQLite và database kiểm thử
 
-## 7. Khác biệt còn lại giữa ERD và database thật
-1. Toàn bộ 13 bảng mới và các cột/FK `[MỚI]`/`[SỬA]` của 8 bảng cần sửa **chưa tồn tại** – chưa có migration.
-2. FK cascade hiện có (mục 4) vẫn đang hoạt động trong database: hiện có thể xóa dây chuyền bài làm.
-3. `questions.choices_json` vẫn là VARCHAR(255); `submissions.score` vẫn là FLOAT; `submissions` chưa có timestamps.
-4. Schema MySQL thật chưa được đọc lại kể từ 14/11/2026 (MySQL tắt) – mọi đối chiếu dựa trên migration.
+### 8.1 Danh sách CHECK (MySQL, F11)
+| Bảng | Ràng buộc |
+|---|---|
+| courses | `status <> 'published' OR published_at IS NOT NULL` |
+| course_documents | `(retired_at IS NULL) = (retired_by IS NULL) AND (retired_at IS NULL) = (retired_reason IS NULL)` |
+| course_completion_requirements | `chk_course_completion_requirements_min_final_score`: `min_final_score` 0–100; `chk_course_completion_requirements_material_percent`: `required_learning_material_percent` 0–100; `chk_course_completion_requirements_video_threshold`: `video_watch_threshold_percent` 1–100 |
+| quizzes | 6 CHECK ở mục 4.4 |
+| questions | `JSON_TYPE(choices_json) = 'ARRAY' AND JSON_LENGTH(choices_json) = 4`; `correct_answer COLLATE utf8mb4_bin IN ('A','B','C','D')` |
+| enrollments | `chk_enrollments_completed_at`: `(status = 'completed') = (completed_at IS NOT NULL)` |
+| course_status_histories | `from_status IS NULL OR from_status <> to_status`; lý do bắt buộc khi gỡ công bố |
+| (P0.3) submissions, submission_answers, enrollment_document_progress, documents (video), certificate_status_histories | Như ERD |
 
-## 8. Điểm còn để ngỏ (không chặn thiết kế, cần chốt khi viết migration/API)
-1. Giá trị cấu hình video: chu kỳ nhịp báo, dung sai, **tốc độ phát tối đa** được ghi nhận (1.0× hay cho phép
-   1.5–2×), thời hạn hết hạn phiên.
-2. Cách lấy `duration_seconds` của video YouTube (admin nhập tay hay gọi YouTube API – cần duyệt nếu gọi API).
-3. CHECK constraint cho `documents` (MySQL ≥ 8.0.16) hay chỉ kiểm tra ở backend.
+Enum được ràng buộc bằng kiểu `ENUM` của MySQL. Mọi CHECK đều có kiểm tra tương đương ở backend (Form Request /
+service) – CHECK là lớp bảo vệ cuối, không thay validation.
+
+**Lưu ý NULL:** MySQL coi CHECK là đạt khi biểu thức cho kết quả UNKNOWN (có NULL). Các CHECK so sánh hai vế bằng
+`=` phải dùng vế không thể NULL (`IS NULL`/`IS NOT NULL`, `COALESCE`) như ở bảng trên; khi viết migration, mỗi CHECK
+cần một test MySQL chứng minh giá trị sai bị từ chối (mục 8.3).
+
+### 8.2 SQLite (PHPUnit `:memory:`)
+- CHECK viết bằng SQL riêng chỉ chạy khi driver là `mysql`; trên SQLite không tạo.
+- Test SQLite kiểm tra **quy tắc tương đương ở backend** cho từng CHECK (giá trị biên 0/100/1, 5/20 câu, A–D, 4 lựa
+  chọn, lý do bắt buộc, trạng thái duyệt…), unique constraint, FK restrict (SQLite có bật khóa ngoại trong Laravel)
+  và quy tắc nghiệp vụ (công bố, đăng ký idempotent, phân quyền, IDOR).
+- Hành vi cần MySQL thật (CHECK, kiểu JSON, đổi FK) chỉ kiểm chứng được trên database kiểm thử MySQL (8.3).
+- Cách thêm cột NOT NULL và đổi khóa ngoại trên SQLite phải được kiểm chứng khi viết migration (chưa xác minh).
+
+### 8.3 Database kiểm thử MySQL (F12)
+`eduai_lms_test` (utf8mb4 / `utf8mb4_unicode_ci`) – đã tạo 20/11/2026 và tạo lại 22/11/2026 theo phê duyệt; chỉ
+chứa dữ liệu thử `@example.com`, không sao chép dữ liệu từ `eduai_lms`. Trạng thái hiện tại: 23 migration, 24 bảng,
+16 CHECK, 0 dòng dữ liệu. Script kiểm chứng đặt database đích cho riêng tiến trình (không sửa `.env`) và kiểm tra
+`SELECT DATABASE()` trước mỗi lệnh migrate/rollback. Không chạy integration test MySQL trên `eduai_lms`.
+
+## 9. Hoãn sang P0.3 trở đi (không thuộc 9 migration P0.2a)
+- `submissions`: `enrollment_id`, `attempt_type`, `score` → DECIMAL(5,2), timestamps, FK → restrict; `submission_answers`.
+- `enrollment_document_progress`; `video_watch_sessions`, `video_watch_heartbeats`; cột video của `documents`.
+- `certificates`, `certificate_status_histories`.
+- `study_activities`, `learning_alerts`; sửa `learning_goals`, `ai_recommendations`, `ai_conversations`, `ai_messages`.
+- Chức năng làm quiz, xem kết quả, ôn tập (`practice`), hoàn thành khóa học, chứng chỉ.
+
+## 10. Khác biệt hiện tại giữa ERD v2.2 và database thật
+Sau P0.2a (22/11/2026), toàn bộ phần `[P0.2a]` / `<<… P0.2a>>` **khớp** database thật (mục 3.1). Khác biệt còn lại
+đều thuộc giai đoạn sau:
+1. FK cascade `submissions.quiz_id`, `submissions.user_id` vẫn đang hoạt động (bảng rỗng, chưa có API nộp bài) – phải
+   đổi sang restrict trước khi mở chức năng làm bài (P0.3).
+2. `submissions.score` DOUBLE, chưa có `enrollment_id`, `attempt_type`, timestamps (P0.3).
+3. Cột video của `documents` và file metadata nullable (P0.3).
+4. Toàn bộ bảng P0.3+ (`submission_answers`, `enrollment_document_progress`, `video_watch_*`, `certificates`,
+   `certificate_status_histories`, `study_activities`, `learning_alerts`) và các sửa đổi `learning_goals`, `ai_*`
+   chưa tồn tại.
+5. Ứng dụng chưa dùng schema mới: chưa có model/policy/API khóa học; model `Document` chưa dùng soft delete và API
+   tài liệu cá nhân chưa lọc `scope` (P0.2b).
+
+## 11. Điểm còn để ngỏ
+Các điểm của các lần review trước đã được chốt (mục 1.3, 1.4). Còn lại:
+
+| # | Nội dung | Khi nào cần chốt |
+|---|---|---|
+| 1 | Xác minh 5 hạng mục timeout ở mục 5.1; nếu không bảo đảm 60 giây → chọn phương án thay thế | Trước P0.2c |
+| 2 | Thêm học liệu mới sau khi khóa học đã có enrollment làm tăng mẫu số → tỷ lệ của enrollment `in_progress` có thể giảm (ngoài phạm vi C1): cho phép như hiện tại, hay chỉ tính học liệu thêm sau thời điểm đăng ký như học liệu tùy chọn | P0.3 |
+| 3 | Cách admin tìm chứng chỉ cần thu hồi (tra theo mã hay danh sách theo khóa học) – ảnh hưởng phạm vi dữ liệu admin thấy | P0.3 |
+| 4 | Phiên bản khóa học (versioning) để đổi chương trình sau khi đã có người học | Tương lai, chưa thuộc kế hoạch |
+
+## 12. Kiểm tra tính nhất quán (20/11/2026)
+| Quy tắc | Bảo đảm ở database | Bảo đảm ở backend | Kiểm thử cần có |
+|---|---|---|---|
+| `question_count` = số dòng `questions` | CHECK 5–20 (không đếm được bảng khác) | Ghi cùng transaction; không có API sửa câu hỏi; kiểm tra lại khi duyệt, đặt bắt buộc, công bố (4.5) | Ca lệch số câu bị từ chối |
+| `correct_answer` khớp `choices_json` | CHAR(1) + CHECK A–D chữ hoa (`COLLATE utf8mb4_bin`); JSON mảng (`JSON_TYPE = 'ARRAY'`) + `JSON_LENGTH = 4` | Kiểm tra 4 key A–D đúng thứ tự, text không rỗng/không trùng trước khi lưu | Phản hồi AI sai cấu trúc → 502, không lưu |
+| Quiz được duyệt trước khi `is_required = true` | Không biểu diễn được (hai bảng) | Kiểm tra khi đặt cờ và khi công bố; `approved` là trạng thái cuối (4.4) | Đặt bắt buộc cho quiz `pending`/`rejected` → 422 |
+| Học liệu không bị xóa khi có dữ liệu lịch sử | FK restrict `course_documents.document_id`, `quizzes.document_id`; CHECK retire | Chỉ gỡ liên kết khi khóa học chưa có enrollment; soft delete học liệu khóa học khi không còn liên kết; ngừng sử dụng thay cho gỡ (4.3, 4.3.1) | Gỡ liên kết khi đã có enrollment → 422; xóa vật lý bị FK chặn |
+| Enrollment cũ truy cập khi khóa học gỡ công bố | Enrollment không bị đổi khi gỡ công bố | Quyền truy cập dựa trên enrollment ở mọi trạng thái khóa học (trừ đã xóa – chỉ xóa được khi chưa có enrollment) (4.1, 7) | Gỡ công bố → người đã đăng ký vẫn 200, người chưa đăng ký 404, đăng ký mới bị từ chối |
+| Học lại không đổi điểm và chứng chỉ | UNIQUE(`user_id`, `course_id`), UNIQUE(`certificates.enrollment_id`) (P0.3) | Điểm/chứng chỉ chỉ dùng `official`; bài ôn tập là dòng mới (4.7) | P0.3: bài `practice` không đổi `final_score`, không cấp chứng chỉ |
+| `attempt_type` do backend xác định | CHECK `enrollment_id IS NOT NULL OR attempt_type = 'practice'` (P0.3) | Không có trong Form Request; xác định theo bảng R7 (4.7) | P0.3: gửi `attempt_type` từ client bị bỏ qua |
+| Admin không truy cập tiến độ/điểm cá nhân | – | Không có endpoint admin trả enrollment/tiến độ/điểm/bài làm từng sinh viên; chỉ số lượng enrollment; middleware `role:student` cho API học tập của sinh viên (7) | Admin gọi API tiến độ/bài làm của sinh viên → 403 |
+| Ngừng sử dụng học liệu không làm giảm tỷ lệ hoàn thành (C1) | `enrollment_document_progress` không bị xóa (FK restrict, P0.3) | Công thức D(E)/N(E) mục 4.3.2; không ngừng sử dụng học liệu đang dùng cuối cùng khi đã có enrollment | P0.3: ngừng sử dụng học liệu đã/chưa hoàn thành → tỷ lệ giữ nguyên/tăng; enrollment `completed` không đổi |
+| Điều kiện cấp chứng chỉ không đổi sau enrollment đầu tiên (C2) | – (không biểu diễn được bằng ràng buộc) | `lockForUpdate` trên `courses` + kiểm tra `EXISTS enrollments` cho đăng ký và mọi thay đổi bị khóa (4.2.1) | Đổi `is_required`/điều kiện hoàn thành, xóa quiz bắt buộc sau enrollment đầu tiên → 422 `course_structure_locked` |
+| Admin thu hồi chứng chỉ không thấy điểm (C3) | – | Resource admin liệt kê tường minh các trường mục 4.8.1 | P0.3: response thu hồi/khôi phục không chứa `final_score`, `learning_material_percent`, `file_path`; thiếu lý do → 422 |
