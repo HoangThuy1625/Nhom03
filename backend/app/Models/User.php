@@ -83,6 +83,22 @@ class User extends Authenticatable
     }
 
     /**
+     * Lượt đăng ký khóa học của sinh viên.
+     */
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(Enrollment::class);
+    }
+
+    /**
+     * Khóa học do admin tạo (courses.created_by).
+     */
+    public function createdCourses(): HasMany
+    {
+        return $this->hasMany(Course::class, 'created_by');
+    }
+
+    /**
      * Quan hệ với cuộc trò chuyện AI.
      */
     public function aiConversations(): HasMany

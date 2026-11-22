@@ -6,8 +6,9 @@ use App\Models\Document;
 use Illuminate\Http\Request;
 
 /**
- * Tìm tài liệu trong phạm vi sinh viên đang đăng nhập; không thuộc quyền sở hữu thì trả 404
- * (không tiết lộ tài liệu có tồn tại hay không). Chỉ nạp các cột nhẹ (không nạp content/summary_text).
+ * Tìm tài liệu CÁ NHÂN (scope = personal, chưa xóa mềm) của sinh viên đang đăng nhập; không thuộc quyền sở hữu,
+ * là học liệu khóa học hay đã xóa mềm thì trả 404 (không tiết lộ tài liệu có tồn tại hay không).
+ * Chỉ nạp các cột nhẹ (không nạp content/summary_text).
  */
 trait ResolvesOwnedDocument
 {
@@ -22,7 +23,7 @@ trait ResolvesOwnedDocument
 
         $document = $id === false
             ? null
-            : $request->user()->documents()->withContentFlags()->find($id);
+            : $request->user()->documents()->personal()->withContentFlags()->find($id);
 
         return $document ?? abort(404, 'Không tìm thấy tài liệu.');
     }

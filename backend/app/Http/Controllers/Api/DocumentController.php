@@ -34,7 +34,7 @@ class DocumentController extends Controller
     public function index(ListDocumentsRequest $request): AnonymousResourceCollection
     {
         $filters = $request->validated();
-        $documents = $request->user()->documents()->withContentFlags();
+        $documents = $request->user()->documents()->personal()->withContentFlags();
 
         if (filled($filters['q'] ?? null)) {
             $keyword = '%'.addcslashes($filters['q'], '%_\\').'%';
@@ -60,7 +60,7 @@ class DocumentController extends Controller
             ->withQueryString();
 
         // Danh sách môn học được tổng hợp từ tài liệu của chính sinh viên (không có bảng subjects)
-        $subjects = $request->user()->documents()->distinct()->orderBy('subject')->pluck('subject');
+        $subjects = $request->user()->documents()->personal()->distinct()->orderBy('subject')->pluck('subject');
 
         return DocumentResource::collection($page)->additional([
             'meta' => ['subjects' => $subjects],
@@ -121,26 +121,75 @@ class DocumentController extends Controller
     }
 
     /**
-     * DELETE /api/documents/{document} – xóa bản ghi rồi xóa file vật lý của chính bản ghi đó.
+     * DELETE /api/documents/{document} – quy tắc F5 (ERD_DATABASE_STATUS.md mục 4.3):
+     *  - chưa có quiz nào tham chiếu (kể cả quiz đã xóa mềm) → xóa hẳn bản ghi rồi xóa file vật lý;
+     *  - đã có quiz tham chiếu → xóa mềm, GIỮ file (quiz và bài làm vẫn trỏ tới tài liệu; FK là RESTRICT).
+     * Với sinh viên, cả hai trường hợp đều là "đã xóa": tài liệu biến mất khỏi mọi API cá nhân.
      */
     public function destroy(Request $request, string $document, DocumentProcessingState $state): JsonResponse
     {
         $owned = $this->findOwnedDocument($request, $document);
-        $path = $owned->file_path;
+        $userId = $request->user()->id;
 
-        DB::transaction(fn () => $owned->delete());
+        // Transaction chỉ thao tác database: khóa dòng tài liệu rồi mới kiểm tra quiz tham chiếu, để không xóa cứng
+        // đúng lúc một quiz vừa được tạo từ nó. file_path lấy từ bản ghi ĐÃ KHÓA.
+        [$hardDeleted, $lockedFilePath] = DB::transaction(function () use ($owned, $userId): array {
+            $locked = Document::query()
+                ->personal()
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->find($owned->id) ?? abort(404, 'Không tìm thấy tài liệu.');
+
+            if ($locked->isReferencedByQuizzes()) {
+                $locked->delete();
+
+                return [false, null];
+            }
+
+            $locked->forceDelete();
+
+            return [true, $locked->file_path];
+        });
+
         $state->forget($owned->id);
 
-        // Chỉ xóa file nằm trong thư mục của chính sinh viên này
-        $ownDirectory = Document::storageDirectoryFor($request->user()->id).'/';
-        if (str_starts_with($path, $ownDirectory) && ! str_contains($path, '..')) {
-            if (! Storage::disk(Document::STORAGE_DISK)->delete($path)) {
-                Log::warning('Không xóa được file của tài liệu đã xóa.', ['document_id' => $owned->id]);
-            }
-        } else {
-            Log::warning('Bỏ qua xóa file nằm ngoài thư mục của sinh viên.', ['document_id' => $owned->id]);
+        // Chỉ xóa file khi đã xóa hẳn bản ghi, và chỉ sau khi transaction NGOÀI CÙNG commit: không có transaction
+        // bao ngoài thì chạy ngay (transaction trên đã commit); có thì chờ commit, rollback thì không bao giờ chạy.
+        if ($hardDeleted) {
+            DB::afterCommit(fn () => $this->deleteStoredFile($lockedFilePath, $owned->id, $userId));
         }
 
         return response()->json(['message' => 'Đã xóa tài liệu.']);
+    }
+
+    /**
+     * Xóa file vật lý của tài liệu đã xóa hẳn. Chỉ xóa file trong thư mục của chính sinh viên.
+     * Bản ghi đã mất nên mọi trường hợp không xóa được đều ghi log kèm đường dẫn nội bộ (không phải nội dung)
+     * để có thể tìm và dọn file mồ côi.
+     */
+    private function deleteStoredFile(string $path, int $documentId, int $userId): void
+    {
+        $context = ['document_id' => $documentId, 'user_id' => $userId, 'disk' => Document::STORAGE_DISK];
+        $ownDirectory = Document::storageDirectoryFor($userId).'/';
+
+        if (! str_starts_with($path, $ownDirectory) || str_contains($path, '..')) {
+            Log::warning('Bỏ qua xóa file nằm ngoài thư mục của sinh viên.', $context + ['file_path' => $path]);
+
+            return;
+        }
+
+        $context['orphan_file'] = $path;
+
+        try {
+            $deleted = Storage::disk(Document::STORAGE_DISK)->delete($path);
+            $error = null;
+        } catch (Throwable $exception) {
+            $deleted = false;
+            $error = $exception::class;
+        }
+
+        if (! $deleted) {
+            Log::warning('Không xóa được file của tài liệu đã xóa – file mồ côi cần dọn thủ công.', $context + ['error' => $error]);
+        }
     }
 }

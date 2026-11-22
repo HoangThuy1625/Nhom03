@@ -1,10 +1,15 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\AdminAccessController;
+use App\Http\Controllers\Api\Admin\AdminCourseController;
+use App\Http\Controllers\Api\Admin\AdminCourseMaterialController;
+use App\Http\Controllers\Api\Admin\AdminCourseQuizController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DocumentExtractionController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\Student\StudentCourseController;
+use App\Http\Controllers\Api\Student\StudentCourseMaterialController;
 use Illuminate\Support\Facades\Route;
 
 // Xác thực sinh viên và quản trị viên (Sanctum SPA cookie). Tiền tố /api do bootstrap/app.php cấu hình.
@@ -43,7 +48,62 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('documents')->name('
         ->whereNumber('document')->middleware('throttle:60,1')->name('content');
 });
 
+// P0.2b-5 – khóa học, đăng ký và học liệu dành cho sinh viên. {course}, {document} được tìm trong controller (sau
+// middleware role); quyền theo CoursePolicy / CourseDocumentPolicy. Không có API tải file gốc (F7 của P0.2b).
+Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('student.')->group(function () {
+    Route::get('/my-courses', [StudentCourseController::class, 'myCourses'])->name('my-courses');
+
+    Route::prefix('courses')->name('courses.')->whereNumber(['course', 'document'])->group(function () {
+        Route::get('/', [StudentCourseController::class, 'index'])->name('index');
+        Route::get('/{course}', [StudentCourseController::class, 'show'])->name('show');
+        Route::post('/{course}/enroll', [StudentCourseController::class, 'enroll'])->middleware('throttle:20,1')->name('enroll');
+        Route::get('/{course}/quizzes', [StudentCourseController::class, 'quizzes'])->name('quizzes');
+
+        Route::get('/{course}/materials', [StudentCourseMaterialController::class, 'index'])->name('materials.index');
+        Route::get('/{course}/materials/{document}', [StudentCourseMaterialController::class, 'show'])->name('materials.show');
+        Route::get('/{course}/materials/{document}/content', [StudentCourseMaterialController::class, 'content'])
+            ->middleware('throttle:60,1')->name('materials.content');
+    });
+});
+
 // Khu vực quản trị: chỉ vai trò admin (kiểm tra ở backend bằng middleware role, không dựa vào frontend)
 Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/access', AdminAccessController::class)->name('access');
+
+    // P0.2b-2 – quản lý khóa học. {course} được tìm trong controller (sau middleware role), không dùng route binding.
+    Route::prefix('courses')->name('courses.')->controller(AdminCourseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{course}', 'show')->whereNumber('course')->name('show');
+        Route::patch('/{course}', 'update')->whereNumber('course')->name('update');
+        Route::delete('/{course}', 'destroy')->whereNumber('course')->name('destroy');
+        Route::put('/{course}/completion-requirements', 'updateCompletionRequirements')
+            ->whereNumber('course')->name('completion-requirements');
+        Route::post('/{course}/publish', 'publish')->whereNumber('course')->name('publish');
+        Route::post('/{course}/unpublish', 'unpublish')->whereNumber('course')->name('unpublish');
+        Route::get('/{course}/status-histories', 'statusHistories')->whereNumber('course')->name('status-histories');
+    });
+
+    // P0.2b-3 – học liệu của khóa học. {document} là ID tài liệu, luôn tìm trong phạm vi {course} (controller).
+    Route::prefix('courses/{course}/materials')->name('courses.materials.')->controller(AdminCourseMaterialController::class)
+        ->whereNumber(['course', 'document'])->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+            Route::post('/attach', 'attach')->name('attach');
+            Route::get('/{document}', 'show')->name('show');
+            Route::patch('/{document}', 'update')->name('update');
+            Route::delete('/{document}', 'destroy')->name('destroy');
+            Route::post('/{document}/retire', 'retire')->name('retire');
+            Route::post('/{document}/extract', 'extract')->middleware('throttle:10,1')->name('extract');
+            Route::get('/{document}/content', 'content')->middleware('throttle:60,1')->name('content');
+        });
+
+    // P0.2b-4 – quiz của khóa học. {quiz} là ID quiz, luôn tìm trong phạm vi {course} (controller).
+    Route::prefix('courses/{course}/quizzes')->name('courses.quizzes.')->controller(AdminCourseQuizController::class)
+        ->whereNumber(['course', 'quiz'])->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::patch('/{quiz}', 'update')->name('update');
+            Route::delete('/{quiz}', 'destroy')->name('destroy');
+        });
 });
