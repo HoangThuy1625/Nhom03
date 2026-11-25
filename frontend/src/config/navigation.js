@@ -12,11 +12,12 @@ export const appNavItems = [
 ]
 
 /**
- * Menu khu vực quản trị viên (cùng Layout A). Các mục quản lý khóa học, học liệu, quiz và chứng chỉ
- * được bổ sung khi chức năng tương ứng được triển khai (P0.2 trở đi).
+ * Menu khu vực quản trị viên (cùng Layout A). Học liệu, quiz, điều kiện hoàn thành nằm trong trang chi tiết khóa học;
+ * chứng chỉ được bổ sung ở P0.3.
  */
 export const adminNavItems = [
   { name: 'admin-home', label: 'Tổng quan quản trị', icon: 'admin_panel_settings' },
+  { name: 'admin-courses', label: 'Quản lý khóa học', icon: 'school' },
 ]
 
 /** Menu trang công khai (Layout B) – trỏ tới các section của trang chủ. */
