@@ -106,6 +106,34 @@ const adminRoutes = [
     component: () => import('@/pages/admin/AdminHomePage.vue'),
     meta: { layout: 'app', requiresAuth: true, role: 'admin', title: 'Tổng quan quản trị' },
   },
+  // P0.2 – quản lý khóa học (API P0.2b; backend vẫn kiểm tra role:admin + CoursePolicy ở mọi request)
+  {
+    path: '/admin/courses',
+    name: 'admin-courses',
+    component: () => import('@/pages/admin/courses/AdminCoursesPage.vue'),
+    meta: { layout: 'app', requiresAuth: true, role: 'admin', title: 'Quản lý khóa học' },
+  },
+  {
+    path: '/admin/courses/new',
+    name: 'admin-course-create',
+    component: () => import('@/pages/admin/courses/AdminCourseFormPage.vue'),
+    props: { mode: 'create' },
+    meta: { layout: 'app', requiresAuth: true, role: 'admin', title: 'Tạo khóa học' },
+  },
+  {
+    path: '/admin/courses/:id(\\d+)',
+    name: 'admin-course-detail',
+    component: () => import('@/pages/admin/courses/AdminCourseDetailPage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'admin', title: 'Chi tiết khóa học' },
+  },
+  {
+    path: '/admin/courses/:id(\\d+)/edit',
+    name: 'admin-course-edit',
+    component: () => import('@/pages/admin/courses/AdminCourseFormPage.vue'),
+    props: (route) => ({ mode: 'edit', id: route.params.id }),
+    meta: { layout: 'app', requiresAuth: true, role: 'admin', title: 'Chỉnh sửa khóa học' },
+  },
 ]
 
 // Trang xem component dùng chung, chỉ có ở môi trường phát triển

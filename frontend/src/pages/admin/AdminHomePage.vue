@@ -60,9 +60,13 @@ onMounted(verifyAccess)
 
     <EmptyState
       v-else
-      icon="admin_panel_settings"
-      title="Chức năng quản trị đang được xây dựng"
-      description="Quản lý khóa học, học liệu, quiz, điều kiện hoàn thành và chứng chỉ sẽ được triển khai ở giai đoạn tiếp theo (P0.2). Hiện chưa có dữ liệu quản trị nào."
-    />
+      icon="school"
+      title="Quản lý khóa học"
+      description="Tạo khóa học, tải và quản lý học liệu, quiz, điều kiện hoàn thành, công bố khóa học. Tạo quiz bằng AI (P0.2c) và thu hồi chứng chỉ (P0.3) chưa khả dụng."
+    >
+      <BaseButton variant="dark" icon-right="arrow_forward" :to="{ name: 'admin-courses' }">
+        Đi tới quản lý khóa học
+      </BaseButton>
+    </EmptyState>
   </div>
 </template>
