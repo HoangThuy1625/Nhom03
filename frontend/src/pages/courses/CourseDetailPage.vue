@@ -8,9 +8,12 @@ import BaseCard from '@/components/base/BaseCard.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
+import BaseTabs from '@/components/base/BaseTabs.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
 import EnrollButton from '@/components/features/student-courses/EnrollButton.vue'
-import { enrollmentLabel } from '@/config/studentCourses'
+import StudentMaterialList from '@/components/features/student-courses/StudentMaterialList.vue'
+import StudentQuizList from '@/components/features/student-courses/StudentQuizList.vue'
+import { enrollmentLabel, pickCourseSource } from '@/config/studentCourses'
 import { normalizeCourseApiError } from '@/services/courseApiError'
 import { getStudentCourse } from '@/services/studentCourseService'
 import { formatDateTime } from '@/utils/format'
@@ -45,6 +48,25 @@ const backTarget = computed(() => {
     ? BACK_TARGETS[from]
     : BACK_TARGETS.courses
 })
+
+/**
+ * Khu vực học tập (S3) – tab đồng bộ với ?tab= (materials | quizzes; mặc định Tổng quan), giữ nguyên ?from.
+ * Chỉ hiển thị khi sinh viên đã đăng ký.
+ */
+const LEARNING_TABS = [
+  { value: 'overview', label: 'Tổng quan', icon: 'info' },
+  { value: 'materials', label: 'Học liệu', icon: 'menu_book' },
+  { value: 'quizzes', label: 'Quiz', icon: 'quiz' },
+]
+const activeTab = computed({
+  get: () =>
+    LEARNING_TABS.some((tab) => tab.value === route.query.tab) ? route.query.tab : 'overview',
+  set: (tab) =>
+    router.replace({
+      query: { ...route.query, tab: tab === 'overview' ? undefined : tab },
+    }),
+})
+const courseSource = computed(() => pickCourseSource(route.query.from))
 
 const course = ref(null)
 const status = ref('loading')
@@ -213,71 +235,89 @@ function formatScore(value) {
         <template v-if="enrollment">Bạn vẫn truy cập được vì đã đăng ký trước đó.</template>
       </BaseAlert>
 
-      <BaseCard v-if="enrollment" class="flex flex-col gap-space-sm">
-        <h2 class="font-headline-sm text-headline-sm text-on-surface">Thông tin đăng ký của bạn</h2>
-        <dl class="grid gap-space-sm font-body-md text-body-md sm:grid-cols-2">
-          <div>
-            <dt class="font-label-sm text-label-sm text-outline">Trạng thái</dt>
-            <dd class="text-on-surface">{{ enrollmentStatus.label }}</dd>
-          </div>
-          <div>
-            <dt class="font-label-sm text-label-sm text-outline">Ngày đăng ký</dt>
-            <dd class="text-on-surface">{{ formatDateTime(enrollment.enrolledAt) }}</dd>
-          </div>
-          <div v-if="enrollment.completedAt">
-            <dt class="font-label-sm text-label-sm text-outline">Ngày hoàn thành</dt>
-            <dd class="text-on-surface">{{ formatDateTime(enrollment.completedAt) }}</dd>
-          </div>
-        </dl>
-        <p
-          v-if="enrollment.status === 'completed'"
-          class="font-body-sm text-body-sm text-on-surface-variant"
-        >
-          Bạn đã hoàn thành khóa học và có thể học lại để ôn tập. Việc ôn tập không thay đổi kết quả
-          hay chứng chỉ đã có.
-        </p>
-        <p class="font-body-sm text-body-sm text-on-surface-variant">
-          Học liệu và quiz của khóa học sẽ có trong không gian học tập ở phiên bản tiếp theo.
-        </p>
-      </BaseCard>
+      <!-- Khu vực học tập: chỉ khi đã đăng ký (backend vẫn kiểm tra enrollment ở mọi API học liệu/quiz) -->
+      <div v-if="enrollment" class="overflow-x-auto">
+        <BaseTabs
+          v-model="activeTab"
+          :tabs="LEARNING_TABS"
+          aria-label="Khu vực học tập"
+          class="min-w-max"
+        />
+      </div>
 
-      <BaseCard class="flex flex-col gap-space-sm">
-        <h2 class="font-headline-sm text-headline-sm text-on-surface">Giới thiệu khóa học</h2>
-        <p
-          v-if="course.description"
-          class="font-body-md text-body-md break-words whitespace-pre-line text-on-surface-variant"
-        >
-          {{ course.description }}
-        </p>
-        <p v-else class="font-body-sm text-body-sm text-outline">Khóa học chưa có mô tả.</p>
-      </BaseCard>
+      <StudentMaterialList
+        v-if="enrollment && activeTab === 'materials'"
+        :course-id="course.id"
+        :from="courseSource"
+      />
+      <StudentQuizList v-else-if="enrollment && activeTab === 'quizzes'" :course-id="course.id" />
 
-      <BaseCard v-if="course.completionRequirement" class="flex flex-col gap-space-sm">
-        <h2 class="font-headline-sm text-headline-sm text-on-surface">Điều kiện hoàn thành</h2>
-        <p class="font-body-sm text-body-sm text-on-surface-variant">
-          Điều kiện để hoàn thành khóa học và nhận chứng chỉ.
-        </p>
-        <dl class="grid gap-space-sm font-body-md text-body-md sm:grid-cols-3">
-          <div class="rounded-lg bg-surface-container-low p-space-md">
-            <dt class="font-label-sm text-label-sm text-outline">Điểm tối thiểu</dt>
-            <dd class="font-headline-sm text-headline-sm text-on-surface">
-              {{ formatScore(course.completionRequirement.minFinalScore) }}/100
-            </dd>
-          </div>
-          <div class="rounded-lg bg-surface-container-low p-space-md">
-            <dt class="font-label-sm text-label-sm text-outline">Học liệu cần hoàn thành</dt>
-            <dd class="font-headline-sm text-headline-sm text-on-surface">
-              {{ course.completionRequirement.requiredLearningMaterialPercent ?? '—' }}%
-            </dd>
-          </div>
-          <div class="rounded-lg bg-surface-container-low p-space-md">
-            <dt class="font-label-sm text-label-sm text-outline">Ngưỡng xem mỗi video</dt>
-            <dd class="font-headline-sm text-headline-sm text-on-surface">
-              {{ course.completionRequirement.videoWatchThresholdPercent ?? '—' }}%
-            </dd>
-          </div>
-        </dl>
-      </BaseCard>
+      <template v-else>
+        <BaseCard v-if="enrollment" class="flex flex-col gap-space-sm">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">
+            Thông tin đăng ký của bạn
+          </h2>
+          <dl class="grid gap-space-sm font-body-md text-body-md sm:grid-cols-2">
+            <div>
+              <dt class="font-label-sm text-label-sm text-outline">Trạng thái</dt>
+              <dd class="text-on-surface">{{ enrollmentStatus.label }}</dd>
+            </div>
+            <div>
+              <dt class="font-label-sm text-label-sm text-outline">Ngày đăng ký</dt>
+              <dd class="text-on-surface">{{ formatDateTime(enrollment.enrolledAt) }}</dd>
+            </div>
+            <div v-if="enrollment.completedAt">
+              <dt class="font-label-sm text-label-sm text-outline">Ngày hoàn thành</dt>
+              <dd class="text-on-surface">{{ formatDateTime(enrollment.completedAt) }}</dd>
+            </div>
+          </dl>
+          <p
+            v-if="enrollment.status === 'completed'"
+            class="font-body-sm text-body-sm text-on-surface-variant"
+          >
+            Bạn đã hoàn thành khóa học và có thể học lại để ôn tập. Việc ôn tập không thay đổi kết
+            quả hay chứng chỉ đã có.
+          </p>
+        </BaseCard>
+
+        <BaseCard class="flex flex-col gap-space-sm">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Giới thiệu khóa học</h2>
+          <p
+            v-if="course.description"
+            class="font-body-md text-body-md break-words whitespace-pre-line text-on-surface-variant"
+          >
+            {{ course.description }}
+          </p>
+          <p v-else class="font-body-sm text-body-sm text-outline">Khóa học chưa có mô tả.</p>
+        </BaseCard>
+
+        <BaseCard v-if="course.completionRequirement" class="flex flex-col gap-space-sm">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Điều kiện hoàn thành</h2>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">
+            Điều kiện để hoàn thành khóa học và nhận chứng chỉ.
+          </p>
+          <dl class="grid gap-space-sm font-body-md text-body-md sm:grid-cols-3">
+            <div class="rounded-lg bg-surface-container-low p-space-md">
+              <dt class="font-label-sm text-label-sm text-outline">Điểm tối thiểu</dt>
+              <dd class="font-headline-sm text-headline-sm text-on-surface">
+                {{ formatScore(course.completionRequirement.minFinalScore) }}/100
+              </dd>
+            </div>
+            <div class="rounded-lg bg-surface-container-low p-space-md">
+              <dt class="font-label-sm text-label-sm text-outline">Học liệu cần hoàn thành</dt>
+              <dd class="font-headline-sm text-headline-sm text-on-surface">
+                {{ course.completionRequirement.requiredLearningMaterialPercent ?? '—' }}%
+              </dd>
+            </div>
+            <div class="rounded-lg bg-surface-container-low p-space-md">
+              <dt class="font-label-sm text-label-sm text-outline">Ngưỡng xem mỗi video</dt>
+              <dd class="font-headline-sm text-headline-sm text-on-surface">
+                {{ course.completionRequirement.videoWatchThresholdPercent ?? '—' }}%
+              </dd>
+            </div>
+          </dl>
+        </BaseCard>
+      </template>
     </template>
   </div>
 </template>

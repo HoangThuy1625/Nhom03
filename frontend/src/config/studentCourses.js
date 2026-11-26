@@ -13,6 +13,16 @@ export const NOT_ENROLLED_LABEL = Object.freeze({
   icon: 'person_add',
 })
 
+/**
+ * Nguồn điều hướng (?from=) được phép chuyển tiếp giữa danh mục / khóa học của tôi / chi tiết / trình đọc.
+ * Giá trị khác (URL, mảng, khóa lạ) → null; trang đích luôn dùng route có tên, không dùng query làm URL.
+ */
+export const COURSE_SOURCES = Object.freeze(['courses', 'my-courses'])
+
+export function pickCourseSource(value) {
+  return typeof value === 'string' && COURSE_SOURCES.includes(value) ? value : null
+}
+
 /** Nhãn của một lượt đăng ký (null = chưa đăng ký); trạng thái lạ vẫn coi là đã đăng ký */
 export function enrollmentLabel(enrollment) {
   if (!enrollment) return NOT_ENROLLED_LABEL
