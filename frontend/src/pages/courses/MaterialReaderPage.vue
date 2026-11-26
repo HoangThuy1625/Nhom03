@@ -8,6 +8,7 @@ import EmptyState from '@/components/base/EmptyState.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
 import DocumentFileIcon from '@/components/features/documents/DocumentFileIcon.vue'
+import ExtractedTextView from '@/components/features/documents/ExtractedTextView.vue'
 import { DOCUMENT_TYPES } from '@/config/documentTypes'
 import { pickCourseSource } from '@/config/studentCourses'
 import { normalizeCourseApiError } from '@/services/courseApiError'
@@ -199,21 +200,11 @@ const typeLabel = computed(() =>
         </div>
       </BaseAlert>
 
-      <template v-else-if="status === 'ready' && content">
-        <BaseAlert v-if="content.truncatedForDisplay" tone="warning">
-          Nội dung quá dài nên chỉ hiển thị {{ content.returnedChars.toLocaleString('vi-VN') }} /
-          {{ content.storedChars.toLocaleString('vi-VN') }} ký tự đầu tiên.
-        </BaseAlert>
-        <BaseAlert v-if="content.truncatedAtStorage" tone="warning">
-          Văn bản trích xuất đã bị giới hạn khi lưu nên có thể thiếu phần cuối của tài liệu gốc.
-        </BaseAlert>
-        <article
-          class="rounded-xl bg-surface-container-lowest p-space-lg font-body-md text-body-md break-words whitespace-pre-wrap text-on-surface shadow-sm"
-          aria-label="Nội dung học liệu"
-        >
-          {{ content.text }}
-        </article>
-      </template>
+      <ExtractedTextView
+        v-else-if="status === 'ready' && content"
+        :content="content"
+        label="Nội dung học liệu"
+      />
 
       <nav
         v-if="material"

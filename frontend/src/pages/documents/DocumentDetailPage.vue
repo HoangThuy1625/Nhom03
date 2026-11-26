@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -9,6 +9,7 @@ import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
 import DeleteDocumentDialog from '@/components/features/documents/DeleteDocumentDialog.vue'
+import DocumentContentPanel from '@/components/features/documents/DocumentContentPanel.vue'
 import DocumentFileIcon from '@/components/features/documents/DocumentFileIcon.vue'
 import { DOCUMENT_TYPES } from '@/config/documentTypes'
 import { normalizeApiError } from '@/services/apiError'
@@ -20,21 +21,50 @@ const route = useRoute()
 const router = useRouter()
 const documentsStore = useDocumentsStore()
 
+/**
+ * Nút quay lại theo nguồn điều hướng (?from=). Chỉ nhận khóa trong danh sách cho phép (S4: `dashboard`) và luôn trả
+ * về route có tên trong ứng dụng – không dùng giá trị query làm URL. Mặc định: danh sách tài liệu như trước.
+ */
+const BACK_TARGETS = Object.freeze({
+  documents: {
+    name: 'documents',
+    label: 'Quay lại danh sách tài liệu',
+    emptyLabel: 'Về danh sách tài liệu',
+  },
+  dashboard: { name: 'dashboard', label: 'Quay lại Tổng quan', emptyLabel: 'Về trang tổng quan' },
+})
+const backTarget = computed(() => {
+  const from = route.query.from
+  return typeof from === 'string' && Object.hasOwn(BACK_TARGETS, from)
+    ? BACK_TARGETS[from]
+    : BACK_TARGETS.documents
+})
+
 const document = ref(null)
 const status = ref('loading') // loading | ready | not_found | error
 const errorMessage = ref('')
 
-async function loadDocument() {
-  status.value = 'loading'
-  errorMessage.value = ''
+// Chỉ request mới nhất được cập nhật trang (đổi :id nhanh, tải lại trạng thái trong nền, rời trang)
+let requestId = 0
+
+/** silent: đọc lại trạng thái (sau khi trích xuất) mà không hiện skeleton; lỗi tạm thời giữ nguyên dữ liệu đang có */
+async function loadDocument({ silent = false } = {}) {
+  const current = ++requestId
+  if (!silent) {
+    status.value = 'loading'
+    errorMessage.value = ''
+  }
   try {
-    document.value = await getDocument(route.params.id)
+    const result = await getDocument(route.params.id)
+    if (current !== requestId) return
+    document.value = result
     status.value = 'ready'
   } catch (error) {
+    if (current !== requestId) return
     // 404 cho cả tài liệu không tồn tại lẫn tài liệu của sinh viên khác
     if (error?.response?.status === 404) {
       status.value = 'not_found'
-    } else {
+    } else if (!silent) {
       errorMessage.value = normalizeApiError(error).message
       status.value = 'error'
     }
@@ -48,6 +78,15 @@ watch(
   },
   { immediate: true },
 )
+onBeforeUnmount(() => {
+  requestId++
+})
+
+/** Tài liệu mới từ phản hồi trích xuất của server – hủy mọi lần tải cũ đang chạy */
+function onDocumentUpdated(fresh) {
+  requestId++
+  document.value = fresh
+}
 
 // ---------- Xóa ----------
 const isDeleteDialogOpen = ref(false)
@@ -75,11 +114,11 @@ async function confirmDelete() {
 <template>
   <div class="mx-auto flex w-full max-w-5xl flex-col gap-space-lg">
     <RouterLink
-      :to="{ name: 'documents' }"
+      :to="{ name: backTarget.name }"
       class="inline-flex w-max items-center gap-1 font-label-lg text-label-lg text-on-surface-variant transition-colors hover:text-secondary"
     >
       <MaterialIcon name="arrow_back" :size="18" />
-      Quay lại danh sách tài liệu
+      {{ backTarget.label }}
     </RouterLink>
 
     <BaseCard v-if="status === 'loading'" aria-busy="true">
@@ -97,8 +136,8 @@ async function confirmDelete() {
         title="Không tìm thấy tài liệu"
         description="Tài liệu không tồn tại, đã bị xóa hoặc không thuộc tài khoản của bạn."
       >
-        <BaseButton :to="{ name: 'documents' }" variant="secondary" icon-left="arrow_back">
-          Về danh sách tài liệu
+        <BaseButton :to="{ name: backTarget.name }" variant="secondary" icon-left="arrow_back">
+          {{ backTarget.emptyLabel }}
         </BaseButton>
       </EmptyState>
     </BaseCard>
@@ -174,6 +213,12 @@ async function confirmDelete() {
           </dl>
         </div>
       </BaseCard>
+
+      <DocumentContentPanel
+        :document="document"
+        @updated="onDocumentUpdated"
+        @refresh="loadDocument({ silent: true })"
+      />
 
       <BaseCard aria-labelledby="summary-heading">
         <div class="flex flex-col gap-space-sm">

@@ -41,6 +41,8 @@ const BACK_TARGETS = Object.freeze({
     label: 'Khóa học của tôi',
     emptyLabel: 'Về khóa học của tôi',
   },
+  // S4 – mở từ Tổng quan (/dashboard)
+  dashboard: { name: 'dashboard', label: 'Tổng quan', emptyLabel: 'Về trang tổng quan' },
 })
 const backTarget = computed(() => {
   const from = route.query.from
