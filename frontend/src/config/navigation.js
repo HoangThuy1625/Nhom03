@@ -1,9 +1,11 @@
 /**
  * Menu sidebar (Layout A) – dùng chung cho sidebar desktop và drawer mobile.
- * Thứ tự và icon theo thiết kế Stitch "Tổng quan trợ lý học tập AI"; bổ sung "Môn học của tôi".
+ * Thứ tự và icon theo thiết kế Stitch "Tổng quan trợ lý học tập AI"; bổ sung "Môn học của tôi"
+ * và "Khóa học" (vị trí theo Stitch "Danh mục khóa học").
  */
 export const appNavItems = [
   { name: 'dashboard', label: 'Tổng quan', icon: 'grid_view' },
+  { name: 'courses', label: 'Khóa học', icon: 'school' },
   { name: 'subjects', label: 'Môn học của tôi', icon: 'library_books' },
   { name: 'documents', label: 'Tài liệu & Tóm tắt AI', icon: 'menu_book' },
   { name: 'quizzes', label: 'Luyện tập Quiz AI', icon: 'psychology_alt' },

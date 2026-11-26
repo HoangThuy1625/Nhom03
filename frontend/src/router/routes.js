@@ -54,6 +54,20 @@ const appRoutes = [
     component: () => import('@/pages/dashboard/DashboardPage.vue'),
     meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Tổng quan' },
   },
+  // P0.2 – khóa học của sinh viên (API /student/courses; backend kiểm tra role:student + CoursePolicy)
+  {
+    path: '/courses',
+    name: 'courses',
+    component: () => import('@/pages/courses/CourseCatalogPage.vue'),
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Khóa học' },
+  },
+  {
+    path: '/courses/:id(\\d+)',
+    name: 'course-detail',
+    component: () => import('@/pages/courses/CourseDetailPage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Chi tiết khóa học' },
+  },
   {
     path: '/subjects',
     name: 'subjects',
