@@ -22,7 +22,7 @@ const props = defineProps({
   from: {
     type: String,
     default: null,
-    validator: (value) => value === null || value === 'my-courses',
+    validator: (value) => value === null || value === 'my-courses' || value === 'dashboard',
   },
 })
 

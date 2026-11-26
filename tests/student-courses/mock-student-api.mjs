@@ -1,4 +1,4 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S3 – không dùng database, không phải code production.
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4 (kể cả Tổng quan) – không dùng database, không phải code production.
 // Mô phỏng hợp đồng P0.2b-5 đọc từ backend: StudentCourseController (index/show/enroll/myCourses), StudentCourseResource,
 // StudentEnrollmentResource, ListStudentCoursesRequest, EnsureUserHasRole, CoursePolicy (404 khi không được xem).
 // Vai trò lấy từ cookie mock_role (student | admin); không có cookie → 401.
@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:5174'
 const student = { id: 2, full_name: 'Sinh viên Thử', email: 'sv@example.com', role: 'student' }
 const admin = { id: 1, full_name: 'Quản trị viên Thử', email: 'admin@example.com', role: 'admin' }
 
-let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes
+let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes, documents
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -72,6 +72,25 @@ function reset() {
     { id: 51, course_id: 2, title: 'Quiz ôn tập', question_count: 5, is_required: false, sort_order: 1, review_status: 'approved' },
     { id: 52, course_id: 2, title: 'Quiz chờ duyệt', question_count: 8, is_required: false, sort_order: 3, review_status: 'pending' },
   ]
+  // S4 – tài liệu cá nhân (DocumentController::show, DocumentExtractionController, DocumentStatusResolver).
+  //   status: not_started | processing | completed | empty | failed; outcome: kết quả khi được yêu cầu trích xuất.
+  const doc = (id, title, file_type, extra = {}) => ({ id, user_id: student.id, title, subject: 'Cơ sở dữ liệu', file_type, file_size: 120_000, status: 'not_started', content: null, error: null, truncated: false, outcome: null, created_at: iso(600), pendingContent: 'Chương 1\nKhái niệm cơ sở dữ liệu\n\n    Mô hình quan hệ\n<script>alert(1)</script>', ...extra })
+  const longDoc = Array.from({ length: 60 }, (_, i) => `Mục ${i + 1}: Chuẩn hóa dữ liệu và khóa chính.`).join('\n')
+  documents = new Map([
+    doc(501, 'Giáo trình CSDL chương 1', 'pdf', { created_at: iso(50) }),
+    doc(502, 'Bài giảng dài đã trích xuất', 'docx', { created_at: iso(10), status: 'completed', content: longDoc, truncated: true }),
+    doc(503, 'Đề cương được mã hóa', 'pdf', { created_at: iso(300), status: 'failed', error: { code: 'pdf_encrypted', message: 'Tệp PDF được bảo vệ bằng mật khẩu hoặc mã hóa nên không thể trích xuất nội dung.' } }),
+    doc(504, 'Ảnh chụp bảng biểu', 'pdf', { created_at: iso(20), status: 'empty', content: '' }),
+    doc(505, 'Slide đang xử lý', 'pptx', { created_at: iso(200), status: 'processing' }),
+    doc(506, 'Tài liệu của sinh viên khác', 'pdf', { created_at: iso(1), user_id: 99, status: 'completed', content: 'BÍ MẬT' }),
+    doc(507, 'Tệp bị hỏng', 'docx', { created_at: iso(20), outcome: { status: 422, code: 'file_corrupted', message: 'Không đọc được nội dung tệp. Tệp có thể bị hỏng hoặc không đúng định dạng.' } }),
+    doc(508, 'Tài liệu rất lớn', 'pdf', { created_at: iso(100) }),
+    doc(509, 'Tệp mất trên máy chủ', 'pdf', { created_at: iso(400), status: 'failed', error: { code: 'file_missing', message: 'Không tìm thấy tệp của tài liệu trên máy chủ.' } }),
+    doc(510, 'Tài liệu kiểm thử lỗi', 'txt', { created_at: iso(400) }),
+  ].map((d) => [d.id, d]))
+  Object.assign(control, { documentDetail: 'normal', extract: 'normal', extractDelayMs: 0, extractHang: false, documentContent: 'normal' })
+  // S4 phần 2 – GET /api/documents (Dashboard): chế độ phản hồi + trễ
+  Object.assign(control, { documents: 'normal', documentsDelayMs: 0 })
   log = []
 }
 reset()
@@ -132,7 +151,8 @@ createServer(async (req, res) => {
       const targets = [...courses.values()].filter((c) => c.published && !own(c.id)).slice(0, patch.seedEnrollments)
       for (const c of targets) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: c.id, status: 'in_progress', enrolled_at: seedAt, completed_at: null })
     }
-    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments
+    if (patch.completeEnrollmentFor) { const e = own(patch.completeEnrollmentFor); if (e) { e.status = 'completed'; e.completed_at = iso(1) } }
+    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments; delete patch.completeEnrollmentFor
     Object.assign(control, patch)
     return send(res, 200, control)
   }
@@ -146,6 +166,67 @@ createServer(async (req, res) => {
   if (!user) return send(res, 401, { message: 'Unauthenticated.' })
   if (url.pathname === '/api/auth/me') return send(res, 200, { data: user })
   if (url.pathname === '/api/admin/access' && user.role === 'admin') return send(res, 200, { data: { role: 'admin' } })
+
+  // ---- S4 phần 2: GET /api/documents (DocumentController::index) – chỉ tài liệu personal của người gọi, created_at
+  // giảm dần rồi id giảm dần, phân trang (per_page 1–50, mặc định 10), meta.subjects; resource KHÔNG có trạng thái
+  // trích xuất (withProcessing chỉ ở API chi tiết) và không có file_path. ----
+  if (url.pathname === '/api/documents' && req.method === 'GET') {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    await sleep(control.documentsDelayMs)
+    if (override(res, control.documents)) return
+    const per = Number(url.searchParams.get('per_page') ?? 10)
+    const page = Number(url.searchParams.get('page') ?? 1)
+    if (!Number.isInteger(per) || per < 1 || per > 50) return send(res, 422, { message: 'Số tài liệu mỗi trang không hợp lệ.', errors: { per_page: ['Số tài liệu mỗi trang không hợp lệ.'] } })
+    const mine = control.documents === 'empty' ? [] : [...documents.values()].filter((x) => x.user_id === student.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+    const hasText = (x) => typeof x.content === 'string' && x.content !== ''
+    const listResource = (x) => ({ id: x.id, title: x.title, subject: x.subject, original_name: `${x.title}.${x.file_type}`, mime_type: 'application/octet-stream', file_type: x.file_type, file_size: x.file_size, has_content: hasText(x), has_summary: false, created_at: x.created_at, updated_at: iso(60), ...(control.injectFilePath ? { file_path: `documents/${x.user_id}/secret-${x.id}.${x.file_type}` } : {}) })
+    const last = Math.max(1, Math.ceil(mine.length / per))
+    return send(res, 200, { data: mine.slice((page - 1) * per, page * per).map(listResource), links: {}, meta: { current_page: page, last_page: last, per_page: per, total: mine.length, subjects: [...new Set(mine.map((x) => x.subject))].sort() } })
+  }
+
+  // ---- S4: tài liệu cá nhân – role:student; chỉ chủ sở hữu, còn lại 404 (ResolvesOwnedDocument) ----
+  const docMatch = url.pathname.match(/^\/api\/documents\/(\d+)(\/extract|\/content)?$/)
+  if (docMatch) {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    const d = documents.get(Number(docMatch[1]))
+    const owned = d && d.user_id === student.id ? d : null
+    const DOC_NOT_FOUND = { message: 'Không tìm thấy tài liệu.' }
+    const hasContent = (x) => typeof x.content === 'string' && x.content !== ''
+    const docResource = (x) => ({ id: x.id, title: x.title, subject: x.subject, original_name: `${x.title}.${x.file_type}`, mime_type: 'application/octet-stream', file_type: x.file_type, file_size: x.file_size, has_content: hasContent(x), has_summary: false, extraction_status: x.status, extraction_error: x.status === 'failed' ? x.error : null, created_at: x.created_at, updated_at: iso(60), ...(control.injectFilePath ? { file_path: `documents/${x.user_id}/secret-${x.id}.${x.file_type}` } : {}) })
+    const action = docMatch[2]
+    if (!action && req.method === 'GET') {
+      if (override(res, control.documentDetail)) return
+      if (!owned) return send(res, 404, DOC_NOT_FOUND)
+      return send(res, 200, { data: docResource(owned) })
+    }
+    if (action === '/extract' && req.method === 'POST') {
+      if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+      if (control.extractHang) { if (owned) owned.status = 'processing'; return } // server vẫn xử lý, không trả lời
+      await sleep(control.extractDelayMs)
+      if (override(res, control.extract)) return
+      if (!owned) return send(res, 404, DOC_NOT_FOUND)
+      if (owned.status === 'processing') return send(res, 409, { message: 'Tài liệu đang được trích xuất nội dung. Vui lòng chờ trong giây lát.', code: 'extraction_in_progress' })
+      if (owned.status === 'completed' || owned.status === 'empty') return send(res, 409, { message: 'Tài liệu đã được trích xuất nội dung.', code: 'already_extracted' })
+      if (owned.outcome) {
+        owned.status = 'failed'
+        owned.error = { code: owned.outcome.code, message: owned.outcome.message }
+        return send(res, owned.outcome.status, { message: owned.outcome.message, code: owned.outcome.code })
+      }
+      owned.content = owned.pendingContent
+      owned.status = owned.content === '' ? 'empty' : 'completed'
+      owned.error = null
+      return send(res, 200, { data: { document: docResource(owned), extraction: { status: owned.status, stored_chars: owned.content.length, truncated: false } } })
+    }
+    if (action === '/content' && req.method === 'GET') {
+      if (override(res, control.documentContent)) return
+      if (!owned) return send(res, 404, DOC_NOT_FOUND)
+      if (!hasContent(owned)) return send(res, 409, { message: 'Tài liệu chưa có nội dung văn bản. Hãy trích xuất nội dung trước.', code: 'content_not_ready' })
+      const stored = owned.truncated ? 250000 : owned.content.length
+      return send(res, 200, { data: { text: owned.content, stored_chars: stored, returned_chars: owned.content.length, display_limit: 100000, storage_limit: 200000, truncated_for_display: owned.truncated, truncated_at_storage: owned.truncated } })
+    }
+    return send(res, 404, { message: 'Not found' })
+  }
   // GET /api/student/my-courses – chỉ enrollment của người gọi, enrolled_at giảm dần rồi id giảm dần, phân trang;
   // course lồng KHÔNG có `enrollment` (quan hệ enrollments không được nạp ở backend). q/subject bị bỏ qua như backend.
   if (url.pathname === '/api/student/my-courses' && req.method === 'GET') {

@@ -1,4 +1,5 @@
 import { InvalidResponseError } from './apiError'
+import { toExtractedContent } from './extractedContent'
 import http from './http'
 
 /**
@@ -44,18 +45,6 @@ function toMaterial(raw) {
   }
 }
 
-/** DocumentContentResource – văn bản đã trích xuất (không phải file gốc) */
-function toContent(raw) {
-  if (!raw || typeof raw.text !== 'string') throw new InvalidResponseError()
-  return {
-    text: raw.text,
-    storedChars: Number(raw.stored_chars) || 0,
-    returnedChars: Number(raw.returned_chars) || 0,
-    truncatedForDisplay: raw.truncated_for_display === true,
-    truncatedAtStorage: raw.truncated_at_storage === true,
-  }
-}
-
 /** StudentCourseQuizResource – chỉ thông tin tóm tắt */
 function toQuiz(raw) {
   if (!raw || raw.id == null || typeof raw.title !== 'string') throw new InvalidResponseError()
@@ -87,7 +76,7 @@ export async function getCourseMaterial(courseId, documentId) {
 
 export async function getCourseMaterialContent(courseId, documentId) {
   const { data: body } = await http.get(materialPath(courseId, documentId, '/content'))
-  return toContent(body?.data)
+  return toExtractedContent(body?.data)
 }
 
 export async function listCourseQuizzes(courseId) {

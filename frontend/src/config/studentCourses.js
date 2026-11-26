@@ -17,7 +17,7 @@ export const NOT_ENROLLED_LABEL = Object.freeze({
  * Nguồn điều hướng (?from=) được phép chuyển tiếp giữa danh mục / khóa học của tôi / chi tiết / trình đọc.
  * Giá trị khác (URL, mảng, khóa lạ) → null; trang đích luôn dùng route có tên, không dùng query làm URL.
  */
-export const COURSE_SOURCES = Object.freeze(['courses', 'my-courses'])
+export const COURSE_SOURCES = Object.freeze(['courses', 'my-courses', 'dashboard'])
 
 export function pickCourseSource(value) {
   return typeof value === 'string' && COURSE_SOURCES.includes(value) ? value : null
