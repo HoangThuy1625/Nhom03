@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import BaseAlert from '@/components/base/BaseAlert.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -24,7 +24,27 @@ const props = defineProps({
   id: { type: String, required: true },
 })
 
+const route = useRoute()
 const router = useRouter()
+
+/**
+ * Nút quay lại theo nguồn điều hướng (?from=). Chỉ nhận khóa trong danh sách cho phép và luôn trả về route có tên
+ * trong ứng dụng – không bao giờ dùng giá trị query làm URL, nên không thể tạo chuyển hướng ra ngoài.
+ */
+const BACK_TARGETS = Object.freeze({
+  courses: { name: 'courses', label: 'Danh mục khóa học', emptyLabel: 'Về danh mục khóa học' },
+  'my-courses': {
+    name: 'my-courses',
+    label: 'Khóa học của tôi',
+    emptyLabel: 'Về khóa học của tôi',
+  },
+})
+const backTarget = computed(() => {
+  const from = route.query.from
+  return typeof from === 'string' && Object.hasOwn(BACK_TARGETS, from)
+    ? BACK_TARGETS[from]
+    : BACK_TARGETS.courses
+})
 
 const course = ref(null)
 const status = ref('loading')
@@ -114,9 +134,9 @@ function formatScore(value) {
       size="sm"
       icon-left="arrow_back"
       class="self-start"
-      :to="{ name: 'courses' }"
+      :to="{ name: backTarget.name }"
     >
-      Danh mục khóa học
+      {{ backTarget.label }}
     </BaseButton>
 
     <div v-if="status === 'loading'" class="flex flex-col gap-space-md" aria-busy="true">
@@ -129,8 +149,8 @@ function formatScore(value) {
       title="Không tìm thấy khóa học"
       description="Khóa học không tồn tại hoặc bạn không có quyền truy cập."
     >
-      <BaseButton variant="secondary" icon-left="arrow_back" :to="{ name: 'courses' }">
-        Về danh mục khóa học
+      <BaseButton variant="secondary" icon-left="arrow_back" :to="{ name: backTarget.name }">
+        {{ backTarget.emptyLabel }}
       </BaseButton>
     </EmptyState>
     <BaseAlert v-else-if="status === 'error'" tone="error" title="Không tải được khóa học">

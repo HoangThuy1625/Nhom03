@@ -69,6 +69,12 @@ const appRoutes = [
     meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Chi tiết khóa học' },
   },
   {
+    path: '/my-courses',
+    name: 'my-courses',
+    component: () => import('@/pages/courses/MyCoursesPage.vue'),
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Khóa học của tôi' },
+  },
+  {
     path: '/subjects',
     name: 'subjects',
     component: () => import('@/pages/subjects/SubjectsPage.vue'),

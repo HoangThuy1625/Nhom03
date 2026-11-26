@@ -10,11 +10,13 @@ import http from './http'
  *   GET  /student/courses/{id}                → 200 { data: Course } | 404 (không tồn tại / không được xem)
  *   POST /student/courses/{id}/enroll         → 201 (đăng ký mới) | 200 (đã đăng ký trước đó) { data: Enrollment }
  *                                               | 404 (khóa học không còn nhận đăng ký / không tồn tại)
+ *   GET  /student/my-courses?page=&per_page=  → 200 { data: Enrollment[] (kèm course), links, meta }
  *
  * Trạng thái đăng ký chỉ lấy từ phản hồi của server – không tự đặt status/enrolled_at ở frontend.
  * Backend có thêm tham số `subject` (lọc chính xác) nhưng S1 chỉ dùng tìm kiếm theo quyết định đã chốt.
  */
 export const STUDENT_COURSES_ENDPOINT = '/student/courses'
+export const MY_COURSES_ENDPOINT = '/student/my-courses'
 export const STUDENT_COURSE_SEARCH_MAX_LENGTH = 100
 export const STUDENT_COURSE_LIST_PER_PAGE = 12
 
@@ -80,17 +82,44 @@ export async function listCatalogCourses({
   if (keyword) params.q = keyword
 
   const { data: body } = await http.get(STUDENT_COURSES_ENDPOINT, { params })
+  assertPaginated(body)
+  return { items: body.data.map(toCourse), meta: toPageMeta(body, perPage) }
+}
+
+/** Phản hồi phân trang của Laravel Resource Collection: { data: [], meta: {...} } */
+function assertPaginated(body) {
   if (!Array.isArray(body?.data) || !body.meta || typeof body.meta !== 'object') {
     throw new InvalidResponseError()
   }
+}
+
+function toPageMeta(body, perPage) {
   return {
-    items: body.data.map(toCourse),
-    meta: {
-      currentPage: Number(body.meta.current_page) || 1,
-      lastPage: Number(body.meta.last_page) || 1,
-      perPage: Number(body.meta.per_page) || perPage,
-      total: Number.isInteger(body.meta.total) ? body.meta.total : body.data.length,
-    },
+    currentPage: Number(body.meta.current_page) || 1,
+    lastPage: Number(body.meta.last_page) || 1,
+    perPage: Number(body.meta.per_page) || perPage,
+    total: Number.isInteger(body.meta.total) ? body.meta.total : body.data.length,
+  }
+}
+
+/**
+ * Khóa học của tôi (GET /student/my-courses?page=&per_page=) – lượt đăng ký của CHÍNH sinh viên đang đăng nhập,
+ * kể cả khóa học đã gỡ công bố; backend sắp xếp theo enrolled_at giảm dần rồi id. Backend không áp dụng q/subject
+ * cho endpoint này nên không gửi. Mỗi mục được chuẩn hóa thành khóa học kèm `enrollment` (cùng dạng với danh mục).
+ */
+export async function listMyCourses({ page = 1, perPage = STUDENT_COURSE_LIST_PER_PAGE } = {}) {
+  const { data: body } = await http.get(MY_COURSES_ENDPOINT, {
+    params: { page, per_page: perPage },
+  })
+  assertPaginated(body)
+  return {
+    items: body.data.map((raw) => {
+      const enrollment = toEnrollment(raw)
+      const course = toCourse(raw.course)
+      if (raw.course_id != null && raw.course_id !== course.id) throw new InvalidResponseError()
+      return { ...course, enrollment }
+    }),
+    meta: toPageMeta(body, perPage),
   }
 }
 
