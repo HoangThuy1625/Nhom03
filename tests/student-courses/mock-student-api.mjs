@@ -1,4 +1,4 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S2 – không dùng database, không phải code production.
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S3 – không dùng database, không phải code production.
 // Mô phỏng hợp đồng P0.2b-5 đọc từ backend: StudentCourseController (index/show/enroll/myCourses), StudentCourseResource,
 // StudentEnrollmentResource, ListStudentCoursesRequest, EnsureUserHasRole, CoursePolicy (404 khi không được xem).
 // Vai trò lấy từ cookie mock_role (student | admin); không có cookie → 401.
@@ -12,7 +12,7 @@ const ORIGIN = 'http://localhost:5174'
 const student = { id: 2, full_name: 'Sinh viên Thử', email: 'sv@example.com', role: 'student' }
 const admin = { id: 1, full_name: 'Quản trị viên Thử', email: 'admin@example.com', role: 'admin' }
 
-let courses, enrollments, control, log, nextEnrollmentId
+let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -48,6 +48,30 @@ function reset() {
   control = { delayMs: 120, catalog: 'normal', detail: 'normal', enroll: null, enrollDelayMs: 0, catalogDelayByPage: {}, detailDelayById: {}, detailFailById: {} }
   // S2 – my-courses: chế độ phản hồi (normal | empty | network | invalid | {status, body}) và trễ riêng theo trang
   Object.assign(control, { myCourses: 'normal', myCoursesDelayByPage: {} })
+  // S3 – khu vực học tập: chế độ phản hồi + trễ/lỗi riêng theo id học liệu; injectFilePath thêm file_path vào resource
+  // để kiểm chứng giao diện KHÔNG hiển thị trường này (backend thật không bao giờ trả file_path)
+  Object.assign(control, { materials: 'normal', materialsDelayMs: 0, materialDelayById: {}, materialFailById: {}, content: 'normal', contentDelayById: {}, contentFailById: {}, quizzes: 'normal', injectFilePath: false })
+
+  // S3 – học liệu (course_documents + documents). Khóa 2: sinh viên đăng ký lúc iso(300).
+  //   205 ngừng sử dụng TRƯỚC khi đăng ký → không được xem; 202 ngừng sử dụng SAU khi đăng ký → vẫn xem (nhãn).
+  //   203 chưa có nội dung; 204 nội dung bị cắt. Thứ tự sort_order khác thứ tự id.
+  const longText = Array.from({ length: 40 }, (_, i) => `Đoạn ${i + 1}: Laravel là framework PHP.`).join('\n')
+  materials = [
+    { id: 205, course_id: 2, title: 'Tài liệu đã ngừng trước khi đăng ký', file_type: 'pdf', file_size: 1024, sort_order: 0, retired_at: iso(400), content: 'KHÔNG ĐƯỢC XEM' },
+    { id: 204, course_id: 2, title: 'Bài 1 – Tổng quan Laravel', file_type: 'pdf', file_size: 2_500_000, sort_order: 1, retired_at: null, content: longText, truncated: true },
+    { id: 201, course_id: 2, title: 'Bài 2 – Routing', file_type: 'docx', file_size: 52_000, sort_order: 2, retired_at: null, content: 'Dòng thứ nhất\nDòng thứ hai\n\n    Dòng thụt lề 4 khoảng trắng\n<b>Không phải HTML</b>' },
+    { id: 202, course_id: 2, title: 'Bài 3 – Middleware (bản cũ)', file_type: 'pptx', file_size: 800_000, sort_order: 3, retired_at: iso(100), content: 'Nội dung middleware bản cũ.' },
+    { id: 203, course_id: 2, title: 'Bài 4 – Bài tập chưa trích xuất', file_type: 'txt', file_size: 900, sort_order: 4, retired_at: null, content: null },
+    { id: 206, course_id: 2, title: 'Bài 5 – Tổng kết', file_type: 'pdf', file_size: 300_000, sort_order: 5, retired_at: null, content: 'Tổng kết khóa học.' },
+    { id: 101, course_id: 1, title: 'Học liệu của khóa 1', file_type: 'pdf', file_size: 1000, sort_order: 1, retired_at: null, content: 'Nội dung khóa 1' },
+    { id: 2001, course_id: 20, title: 'Học liệu khóa đã gỡ công bố', file_type: 'pdf', file_size: 1000, sort_order: 1, retired_at: null, content: 'Khóa đã gỡ công bố – sinh viên cũ vẫn đọc được.' },
+    { id: 701, course_id: 7, title: 'Học liệu ôn tập', file_type: 'txt', file_size: 1000, sort_order: 1, retired_at: null, content: 'Nội dung ôn tập của khóa đã hoàn thành.' },
+  ]
+  quizzes = [
+    { id: 50, course_id: 2, title: 'Quiz chương 1', question_count: 10, is_required: true, sort_order: 2, review_status: 'approved' },
+    { id: 51, course_id: 2, title: 'Quiz ôn tập', question_count: 5, is_required: false, sort_order: 1, review_status: 'approved' },
+    { id: 52, course_id: 2, title: 'Quiz chờ duyệt', question_count: 8, is_required: false, sort_order: 3, review_status: 'pending' },
+  ]
   log = []
 }
 reset()
@@ -182,6 +206,45 @@ createServer(async (req, res) => {
     const created = { id: nextEnrollmentId++, user_id: student.id, course_id: course.id, status: 'in_progress', enrolled_at: new Date().toISOString(), completed_at: null }
     enrollments.push(created)
     return send(res, 201, { data: enrollmentResource(created, true) })
+  }
+
+  // ---- S3: học liệu và quiz (StudentCourseMaterialController, StudentCourseController::quizzes) ----
+  // Khóa học phải xem được (CoursePolicy) và người gọi phải có enrollment của chính mình; học liệu ngừng sử dụng
+  // chỉ xem được khi enrolled_at < retired_at (CourseDocumentPolicy); không đủ quyền / sai khóa học → 404.
+  if (req.method === 'GET' && (parts[1] === 'materials' || parts[1] === 'quizzes')) {
+    if (!visible(course)) return send(res, 404, NOT_FOUND)
+    const enrollment = own(course.id)
+    if (parts[1] === 'quizzes' && parts.length === 2) {
+      if (!enrollment) return send(res, 404, { message: 'Không tìm thấy quiz của khóa học.' })
+      if (override(res, control.quizzes)) return
+      const list = control.quizzes === 'empty' ? [] : quizzes.filter((q) => q.course_id === course.id && q.review_status === 'approved')
+      return send(res, 200, { data: list.sort((a, b) => a.sort_order - b.sort_order || a.id - b.id).map((q) => ({ id: q.id, title: q.title, question_count: q.question_count, is_required: q.is_required, sort_order: q.sort_order })) })
+    }
+    if (!enrollment) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
+    const canSee = (m) => m.course_id === course.id && (m.retired_at === null || enrollment.enrolled_at < m.retired_at)
+    const resource = (m) => ({ id: m.id, course_id: m.course_id, title: m.title, material_type: 'document', original_name: `${m.title}.${m.file_type}`, mime_type: 'application/octet-stream', file_type: m.file_type, file_size: m.file_size, sort_order: m.sort_order, is_retired: m.retired_at !== null, has_content: m.content !== null, ...(control.injectFilePath ? { file_path: `course-materials/${m.course_id}/secret-${m.id}.${m.file_type}` } : {}) })
+    if (parts.length === 2) {
+      await sleep(control.materialsDelayMs)
+      if (override(res, control.materials)) return
+      const list = control.materials === 'empty' ? [] : materials.filter(canSee)
+      return send(res, 200, { data: list.sort((a, b) => a.sort_order - b.sort_order || a.id - b.id).map(resource) })
+    }
+    const docId = /^\d+$/.test(parts[2] ?? '') ? Number(parts[2]) : null
+    const material = materials.find((m) => m.id === docId && canSee(m))
+    if (parts.length === 3) {
+      await sleep(control.materialDelayById[docId] ?? 0)
+      if (override(res, control.materialFailById[docId])) return
+      if (!material) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
+      return send(res, 200, { data: resource(material) })
+    }
+    if (parts.length === 4 && parts[3] === 'content') {
+      await sleep(control.contentDelayById[docId] ?? 0)
+      if (override(res, control.contentFailById[docId]) || override(res, control.content)) return
+      if (!material) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
+      if (material.content === null) return send(res, 409, { message: 'Tài liệu chưa có nội dung văn bản. Hãy trích xuất nội dung trước.', code: 'content_not_ready' })
+      const stored = material.truncated ? 250000 : material.content.length
+      return send(res, 200, { data: { text: material.content, stored_chars: stored, returned_chars: material.content.length, display_limit: 100000, storage_limit: 200000, truncated_for_display: Boolean(material.truncated), truncated_at_storage: Boolean(material.truncated) } })
+    }
   }
 
   return send(res, 404, { message: 'Not found' })

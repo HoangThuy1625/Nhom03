@@ -68,6 +68,14 @@ const appRoutes = [
     props: true,
     meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Chi tiết khóa học' },
   },
+  // S3 – trình đọc nội dung đã trích xuất (backend: đăng ký của chính mình + CourseDocumentPolicy)
+  {
+    path: '/courses/:id(\\d+)/materials/:documentId(\\d+)',
+    name: 'course-material',
+    component: () => import('@/pages/courses/MaterialReaderPage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Đọc học liệu' },
+  },
   {
     path: '/my-courses',
     name: 'my-courses',
