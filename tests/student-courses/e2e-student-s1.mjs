@@ -87,7 +87,10 @@ try {
   const firstCall = (await catalogCalls(t0))[0]
   await check('Tải danh mục: hiển thị 12 thẻ trang 1 từ API', (await js(`document.querySelectorAll('main ul > li').length`)) === 12 && body.includes('Nhập môn Cơ sở dữ liệu'), `query=${firstCall?.query}`)
   await check('Request danh mục chỉ gửi page & per_page (không subject/level/sort)', firstCall && /^\?page=1&per_page=12$/.test(firstCall.query), firstCall?.query)
-  await check('Menu sinh viên có "Khóa học", chưa có "Khóa học của tôi"', body.includes('Khóa học') && !body.includes('Khóa học của tôi'))
+  // S2 bổ sung mục "Khóa học của tôi" (/my-courses) ngay sau "Khóa học" – cập nhật assertion S1 đã lỗi thời
+  const navLinks = await js(`[...document.querySelector('nav[aria-label="Điều hướng ứng dụng"]').querySelectorAll('a')].map((a) => [new URL(a.href).pathname, a.innerText.trim()])`)
+  const navIndex = (p) => navLinks.findIndex(([path]) => path === p)
+  await check('Menu sinh viên có "Khóa học" (/courses) và ngay sau là "Khóa học của tôi" (/my-courses)', navIndex('/courses') >= 0 && navLinks[navIndex('/courses')][1].endsWith('Khóa học') && navIndex('/my-courses') === navIndex('/courses') + 1 && navLinks[navIndex('/my-courses')][1].endsWith('Khóa học của tôi'), JSON.stringify(navLinks.map(([p]) => p)))
   await check('Thẻ hiển thị trạng thái Đã đăng ký / Chưa đăng ký / Đã hoàn thành', body.toLowerCase().includes('đã đăng ký') && body.toLowerCase().includes('chưa đăng ký') && body.toLowerCase().includes('đã hoàn thành'))
   await check('Không hiển thị dữ liệu ngoài API (giảng viên, đánh giá, tiến độ, số bài)', !/Giảng viên|ThS\.|TS\.|Tiến độ|đánh giá|\d+ bài|\d+ giờ/i.test(await js(`document.querySelector('main').innerText`)))
   await check('Khóa học đã gỡ công bố/bản nháp không có trong danh mục', !body.includes('Khóa học đã gỡ công bố') && !body.includes('Khóa học bản nháp'))

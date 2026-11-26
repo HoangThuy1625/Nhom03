@@ -1,5 +1,5 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1 – nằm NGOÀI repository, không dùng database, không phải code production.
-// Mô phỏng hợp đồng P0.2b-5 đọc từ backend: StudentCourseController (index/show/enroll), StudentCourseResource,
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S2 – không dùng database, không phải code production.
+// Mô phỏng hợp đồng P0.2b-5 đọc từ backend: StudentCourseController (index/show/enroll/myCourses), StudentCourseResource,
 // StudentEnrollmentResource, ListStudentCoursesRequest, EnsureUserHasRole, CoursePolicy (404 khi không được xem).
 // Vai trò lấy từ cookie mock_role (student | admin); không có cookie → 401.
 // Điều khiển kịch bản: POST /__control (JSON), POST /__reset, GET /__log.
@@ -46,6 +46,8 @@ function reset() {
   nextEnrollmentId = 1000
   // catalogDelayByPage / detailDelayById: trễ riêng theo trang / theo id; detailFailById: lỗi riêng theo id (tái hiện race)
   control = { delayMs: 120, catalog: 'normal', detail: 'normal', enroll: null, enrollDelayMs: 0, catalogDelayByPage: {}, detailDelayById: {}, detailFailById: {} }
+  // S2 – my-courses: chế độ phản hồi (normal | empty | network | invalid | {status, body}) và trễ riêng theo trang
+  Object.assign(control, { myCourses: 'normal', myCoursesDelayByPage: {} })
   log = []
 }
 reset()
@@ -99,7 +101,14 @@ createServer(async (req, res) => {
     const patch = raw ? JSON.parse(raw) : {}
     if (patch.preEnroll) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: patch.preEnroll, status: 'in_progress', enrolled_at: iso(1), completed_at: null })
     if (patch.unpublish) courses.get(patch.unpublish).published = false
-    delete patch.preEnroll; delete patch.unpublish
+    // S2: đăng ký thêm cho sinh viên thử vào n khóa học đã công bố chưa đăng ký; cùng enrolled_at (cũ hơn dữ liệu sẵn có)
+    // để kiểm tra phân trang và thứ tự phụ theo id giảm dần
+    if (patch.seedEnrollments) {
+      const seedAt = iso(20000)
+      const targets = [...courses.values()].filter((c) => c.published && !own(c.id)).slice(0, patch.seedEnrollments)
+      for (const c of targets) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: c.id, status: 'in_progress', enrolled_at: seedAt, completed_at: null })
+    }
+    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments
     Object.assign(control, patch)
     return send(res, 200, control)
   }
@@ -113,6 +122,21 @@ createServer(async (req, res) => {
   if (!user) return send(res, 401, { message: 'Unauthenticated.' })
   if (url.pathname === '/api/auth/me') return send(res, 200, { data: user })
   if (url.pathname === '/api/admin/access' && user.role === 'admin') return send(res, 200, { data: { role: 'admin' } })
+  // GET /api/student/my-courses – chỉ enrollment của người gọi, enrolled_at giảm dần rồi id giảm dần, phân trang;
+  // course lồng KHÔNG có `enrollment` (quan hệ enrollments không được nạp ở backend). q/subject bị bỏ qua như backend.
+  if (url.pathname === '/api/student/my-courses' && req.method === 'GET') {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    const per = Number(url.searchParams.get('per_page') ?? 10)
+    const page = Number(url.searchParams.get('page') ?? 1)
+    await sleep(control.myCoursesDelayByPage[page] ?? 0)
+    if (override(res, control.myCourses)) return
+    if (!Number.isInteger(per) || per < 1 || per > 50) return send(res, 422, { message: 'Mỗi trang hiển thị tối đa 50 khóa học.', errors: { per_page: ['Mỗi trang hiển thị tối đa 50 khóa học.'] } })
+    const mine = control.myCourses === 'empty' ? [] : enrollments
+      .filter((e) => e.user_id === student.id)
+      .sort((a, b) => b.enrolled_at.localeCompare(a.enrolled_at) || b.id - a.id)
+    const last = Math.max(1, Math.ceil(mine.length / per))
+    return send(res, 200, { data: mine.slice((page - 1) * per, page * per).map((e) => enrollmentResource(e, true)), links: {}, meta: { current_page: page, last_page: last, per_page: per, total: mine.length } })
+  }
   if (!url.pathname.startsWith('/api/student/courses')) return send(res, 404, { message: 'Not found' })
   if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
 
