@@ -82,6 +82,8 @@ try {
   tStart = Date.now()
   // ---- A. Quyền truy cập ----
   await go('/dashboard')
+  // Profile Chrome mới tải toàn bộ module Vite lần đầu (1,5–2,5 giây) → chờ chuyển hướng thay vì chỉ ngủ cố định
+  await waitFor(`location.pathname === '/login'`)
   await check('A1. Khách vào /dashboard → chuyển về đăng nhập', (await js('location.pathname')) === '/login')
   await send('Network.setCookie', { name: 'XSRF-TOKEN', value: 'x', domain: 'localhost', path: '/' })
   await setRole('admin')

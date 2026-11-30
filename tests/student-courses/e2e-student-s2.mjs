@@ -76,6 +76,8 @@ try {
   await resetMock()
   // 1–2. Phân quyền
   await go('/my-courses')
+  // Profile Chrome mới tải toàn bộ module Vite lần đầu (1,5–2,5 giây) → chờ chuyển hướng thay vì chỉ ngủ cố định
+  await waitFor(`location.pathname === '/login'`)
   await check('1. Khách vào /my-courses → chuyển về đăng nhập', (await js('location.pathname')) === '/login', await path())
   await send('Network.setCookie', { name: 'XSRF-TOKEN', value: 'x', domain: 'localhost', path: '/' })
   await setRole('admin')

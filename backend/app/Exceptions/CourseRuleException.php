@@ -45,6 +45,9 @@ class CourseRuleException extends RuntimeException
 
     public const QUIZ_REQUIRES_APPROVAL = 'course_quiz_requires_approval';
 
+    // P0.3-2 – mốc phạm vi tiến độ khi đăng ký (mục 4.3.2)
+    public const NO_PROGRESS_SCOPE = 'course_no_materials';
+
     /**
      * @param  list<array{code: string, message: string, quiz_id?: int}>  $failedConditions
      */
@@ -143,6 +146,15 @@ class CourseRuleException extends RuntimeException
     public static function quizRequiresApproval(): self
     {
         return new self(self::QUIZ_REQUIRES_APPROVAL, 'Khóa học đã có sinh viên đăng ký nên chỉ được thêm quiz không bắt buộc đã được duyệt.', 422);
+    }
+
+    /**
+     * Khóa học không có liên kết học liệu nào nên không xác định được mốc phạm vi tiến độ – không tạo enrollment.
+     * Thực tế không xảy ra với khóa học published (điều kiện công bố yêu cầu học liệu).
+     */
+    public static function noProgressScope(): self
+    {
+        return new self(self::NO_PROGRESS_SCOPE, 'Khóa học chưa có học liệu nên chưa thể đăng ký.', 409);
     }
 
     public function render(): JsonResponse

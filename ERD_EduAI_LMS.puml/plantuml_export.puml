@@ -10,6 +10,22 @@
 '   question_count do backend duy trì, attempt_type do backend xác định.
 '   Chốt 20/11/2026 (D1, C1–C3): duyệt retired_*; tỷ lệ hoàn thành khi ngừng sử dụng học liệu; khóa quiz bắt buộc
 '   và điều kiện hoàn thành sau enrollment đầu tiên; phạm vi dữ liệu admin khi thu hồi chứng chỉ.
+'   Cập nhật thiết kế P0.3 (28/11/2026, quyết định P3-D1…D11 – chưa có migration):
+'   submissions.client_attempt_token (chống nộp trùng), enrollments.progress_scope_link_id (phạm vi mẫu số tiến độ),
+'   chứng chỉ dạng trang HTML in được (file_path NULL), mã EDUAI-YYYY-XXXXXXXX.
+'   Chốt chi tiết S5.4b-4: UNIQUE(user_id, client_attempt_token); đuôi mã chứng chỉ UNIQUE toàn bảng
+'   (certificate_code_suffix); enrollment mới bắt buộc có progress_scope_link_id; guard backfill.
+'   Chốt S5.4b-6: snapshot câu hỏi trong submission_answers + question_count_snapshot/correct_count; retry dựa trên dữ
+'   liệu đã lưu; CertificateIssuer idempotent + certificates:reconcile; progress_scope_link_id NOT NULL sau backfill.
+'   Chốt S5.4b-7: UNIQUE(submission_id, question_position) + UNIQUE(submission_id, question_id); snapshot NOT NULL;
+'   kiểm tra liên dòng của bài nộp do backend thực hiện trong transaction (không dùng CHECK).
+'   Chốt S5.4b-9: UNIQUE(id, user_id) trên enrollments (M0) làm đích FK ghép của submissions; submissions.enrollment_id
+'   NOT NULL (bỏ CHECK enrollment_id/practice); tra token trước kiểm tra quiz; tra lại token trong transaction sau khi
+'   khóa enrollment; API P0.3-1 và thứ tự migration M0–M2 ở ERD_DATABASE_STATUS.md mục 4.7.1, 9.
+'   Phạm vi P0.3-1 → P0.3-4: TẠO 6 bảng (submission_answers, enrollment_document_progress, certificates,
+'   certificate_status_histories, video_watch_sessions, video_watch_heartbeats); SỬA 2 bảng (submissions, documents)
+'   + thêm 1 cột vào enrollments. Bảng thuộc mảng cá nhân hóa/AI (study_activities, learning_alerts, learning_goals,
+'   ai_recommendations, ai_conversations, ai_messages) KHÔNG thuộc P0.3-1 → P0.3-4 (mục 6 bên dưới).
 ' Bản v2.1 xem trong lịch sử Git (commit 35e81c5). Bản gốc trước v2: plantuml_export.v1-before-update.puml
 '
 ' Nhãn trạng thái/giai đoạn (đối chiếu schema MySQL thật `eduai_lms` sau khi chạy P0.2a ngày 22/11/2026:
@@ -19,6 +35,7 @@
 '   <<mới P0.2a>>   bảng ĐÃ TẠO bởi 9 migration P0.2a (hiện chưa có dữ liệu)
 '   <<sửa P0.3+>>   bảng tồn tại, sửa ở giai đoạn sau (cột ghi [P0.3] chưa tồn tại)
 '   <<mới P0.3+>>   bảng chưa tồn tại, tạo ở giai đoạn sau
+'   Cột ghi [P0.3] trên bảng <<mới/sửa P0.2a>> (vd. documents, enrollments): CHƯA tồn tại, thêm ở P0.3.
 ' Quy tắc xóa khóa ngoại ghi trong <<...>>: restrict = không cho xóa bản ghi cha khi còn bản ghi con;
 ' cascade = xóa theo; set null = đặt NULL. Không ghi = restrict.
 ' CHECK = ràng buộc CHECK trên MySQL (≥ 8.0.16; máy hiện tại 8.4.3) + kiểm tra tương đương ở backend.
@@ -147,6 +164,7 @@ entity "ĐĂNG KÝ KHÓA HỌC\n(enrollments)" as enrollments <<mới P0.2a>> {
     status : enum('in_progress','completed') = 'in_progress'
     enrolled_at : timestamp
     completed_at : timestamp <<nullable>>  CHECK (completed ⇔ completed_at NOT NULL)
+    # progress_scope_link_id : bigint <<FK course_documents, restrict>>  [P0.3]  (mốc phạm vi tiến độ – backend gán; bắt buộc với enrollment mới; NOT NULL sau backfill)
     created_at / updated_at : timestamp
 }
 
@@ -267,10 +285,13 @@ entity "BÀI LÀM\n(submissions)" as submissions <<sửa P0.3+>> {
     --
     # quiz_id : bigint <<FK quizzes, restrict>>  [P0.3: cascade → restrict]
     # user_id : bigint <<FK users, restrict>>  [P0.3: cascade → restrict]
-    # enrollment_id : bigint <<FK enrollments, nullable, restrict>>  [P0.3]
+    # enrollment_id : bigint NOT NULL <<FK ghép (enrollment_id, user_id) → enrollments(id, user_id), ON DELETE NO ACTION>>  [P0.3]
     attempt_type : enum('official','practice')  [P0.3]  (không có mặc định – backend xác định)
+    client_attempt_token : char(36)  [P0.3]  UNIQUE(user_id, client_attempt_token)  (UUID do client sinh cho MỘT lần nộp – chống nộp trùng)
     score : decimal(5,2)  [P0.3: double → decimal(5,2)]  CHECK 0.00–100.00
-    time_spent_seconds : integer unsigned
+    question_count_snapshot : tinyint unsigned NOT NULL  [P0.3]  (số câu lúc nộp)  CHECK 5–20
+    correct_count : tinyint unsigned NOT NULL  [P0.3]  CHECK ≤ question_count_snapshot
+    time_spent_seconds : integer unsigned  [P0.3: int → unsigned]  (client gửi; miền 0–86400)  CHECK 0–86400
     submitted_at : timestamp
     created_at / updated_at : timestamp  [P0.3]
 }
@@ -279,15 +300,21 @@ entity "CÂU TRẢ LỜI\n(submission_answers)" as submission_answers <<mới P0
     * id : bigint <<PK>>
     --
     # submission_id : bigint <<FK submissions, restrict>>
-    # question_id : bigint <<FK questions, restrict>>
-    selected_answer : char(1) <<nullable>>  CHECK IN ('A','B','C','D')
-    is_correct : boolean
-    correct_answer_snapshot : char(1)
+    # question_id : bigint <<FK questions, restrict>>  UNIQUE(submission_id, question_id)
+    question_position : tinyint unsigned NOT NULL  [P0.3]  (thứ tự hiển thị lúc làm, 1…n)  UNIQUE(submission_id, question_position)  CHECK 1–20
+    question_content_snapshot : text NOT NULL  [P0.3]
+    choices_snapshot : json NOT NULL  [P0.3]  (4 phần tử {key, text} A–D)  CHECK mảng 4 phần tử
+    explanation_snapshot : text NOT NULL  [P0.3]
+    selected_answer : char(1) <<nullable>>  CHECK IN ('A','B','C','D')  (NULL = bỏ qua)
+    is_correct : boolean NOT NULL
+    correct_answer_snapshot : char(1) NOT NULL  CHECK IN ('A','B','C','D')
     created_at / updated_at : timestamp
 }
 
 ' ==========================================
 ' 6. HỌC TẬP CÁ NHÂN HÓA (dữ liệu riêng của sinh viên)
+'    Mảng cá nhân hóa/AI – KHÔNG thuộc phạm vi P0.3-1 → P0.3-4 (quiz, tiến độ, chứng chỉ, video);
+'    nhãn <<… P0.3+>> ở mục này nghĩa là "sau P0.2", giai đoạn cụ thể chốt riêng.
 ' ==========================================
 
 entity "LỘ TRÌNH HỌC\n(study_plans)" as study_plans <<đã có>> {
@@ -376,13 +403,14 @@ entity "CHỨNG CHỈ\n(certificates)" as certificates <<mới P0.3+>> {
     # enrollment_id : bigint <<FK enrollments, UK, restrict>>
     # user_id : bigint <<FK users, restrict>>
     # course_id : bigint <<FK courses, restrict>>
-    certificate_code : varchar(64) <<UK>>
+    certificate_code : varchar(64) <<UK>>  (EDUAI-YYYY-XXXXXXXX)  CHECK mẫu mã
+    certificate_code_suffix : char(8) <<UK>>  [P0.3]  (XXXXXXXX: A–Z, 0–9; UNIQUE toàn bảng kể cả khác năm)  CHECK
     student_name_snapshot : varchar(255)
     course_title_snapshot : varchar(255)
     final_score : decimal(5,2)
     learning_material_percent : tinyint unsigned
     issued_at : timestamp
-    file_path : varchar(255) <<nullable, private>>
+    file_path : varchar(255) <<nullable, private>>  (P0.3: luôn NULL – chứng chỉ là trang HTML in được)
     status : enum('issued','revoked') = 'issued'
     revoked_at : timestamp <<nullable>>
     created_at / updated_at : timestamp
@@ -420,6 +448,7 @@ quizzes ||--o| course_quizzes : "thuộc tối đa 1 khóa học (scope = course
 courses ||--o| course_completion_requirements : "quy định"
 
 ' Tiến độ học liệu trong lượt đăng ký (P0.3)
+course_documents |o--o{ enrollments : "mốc phạm vi tiến độ (progress_scope_link_id)"
 enrollments ||--o{ enrollment_document_progress : "tổng hợp"
 documents ||--o{ enrollment_document_progress : "được học"
 
@@ -440,7 +469,7 @@ quizzes ||--|{ questions : "gồm 5–20"
 ' Bài làm (P0.3)
 quizzes ||--o{ submissions : "được nộp"
 users ||--o{ submissions : "làm bài"
-enrollments |o--o{ submissions : "official / practice"
+enrollments ||--o{ submissions : "official / practice (enrollment_id NOT NULL)"
 submissions ||--o{ submission_answers : "gồm"
 questions ||--o{ submission_answers : "được trả lời"
 
@@ -493,12 +522,32 @@ end note
 note bottom of enrollments
   UNIQUE(user_id, course_id): đăng ký idempotent –
   đăng ký lại trả enrollment hiện có (HTTP 200).
-  UNIQUE(id, user_id, course_id): phục vụ khóa ngoại
-  ghép từ certificates/submissions (P0.3).
+  UNIQUE(id, user_id, course_id): đích khóa ngoại ghép
+  3 cột từ certificates (P0.3-3).
+  UNIQUE(id, user_id) [P0.3-1, migration M0]: đích khóa
+  ngoại ghép (enrollment_id, user_id) từ submissions
+  (khóa đích phải khớp đúng hai cột – SQLite, MySQL 8.4).
   Chỉ student; chỉ đăng ký khóa học published, chưa xóa.
   Không có API hủy/xóa enrollment.
   Học lại để ôn tập: KHÔNG tạo enrollment mới, không
   reset tiến độ, điểm, chứng chỉ chính thức.
+  P0.3 – progress_scope_link_id (FK course_documents, restrict):
+  chỉ backend gán, khi tạo enrollment, trong CÙNG transaction
+  sau khi khóa dòng courses = MAX(course_documents.id) của
+  khóa học; thêm học liệu cũng khóa courses trước → thứ tự
+  id trùng thứ tự commit. Học liệu có id > mốc: vẫn xem và
+  xác nhận hoàn thành được nhưng KHÔNG thuộc mẫu số tiến độ
+  của enrollment này. Không bao giờ sửa sau khi gán.
+  Enrollment mới BẮT BUỘC có mốc (NULL không hợp lệ): không
+  xác định được mốc → không tạo enrollment; enrollment thiếu
+  mốc → không tính tiến độ, không cấp chứng chỉ.
+  Backfill enrollment cũ: mốc = MAX(id) liên kết có
+  created_at < enrolled_at; DỪNG nếu không có liên kết phù
+  hợp, có created_at NULL, có created_at = enrolled_at, hoặc
+  có liên kết created_at > enrolled_at mà id < mốc. Không
+  dùng MAX(id) hiện tại thay cho lịch sử. Guard chạy TRƯỚC
+  mọi DDL. Thành công → chuyển cột NOT NULL (cùng migration
+  P0.3-2; sửa EnrollmentFactory và test cùng lát cắt).
 end note
 
 note bottom of course_documents
@@ -620,13 +669,46 @@ note right of submissions
   · official: quiz khóa học, enrollment in_progress –
     CHỈ loại này tính tiến độ, điểm và chứng chỉ.
   · practice: quiz khóa học khi enrollment completed
-    (ôn tập), hoặc quiz cá nhân (enrollment_id NULL).
+    (ôn tập).
+  P0.3-1: enrollment_id NOT NULL cho cả official và
+  practice; đã BỎ CHECK enrollment_id/practice. Quiz cá
+  nhân (practice không gắn enrollment) chưa hỗ trợ –
+  phụ thuộc P0.2c, quyết định schema riêng.
   Quiz khóa học bắt buộc có enrollment hợp lệ của
   chính người làm, quiz thuộc khóa học của enrollment.
-  CHECK: enrollment_id IS NOT NULL OR attempt_type = 'practice'.
   Mỗi lượt làm là MỘT dòng mới; không ghi đè bài cũ.
   Khóa ngoại ghép (enrollment_id, user_id)
-  → enrollments(id, user_id).
+  → enrollments(id, user_id) – cần UNIQUE(id, user_id)
+  trên enrollments (M0); ON DELETE NO ACTION (≡ restrict).
+  P0.3 – nộp một lần (không có trạng thái đang làm).
+  UNIQUE(user_id, client_attempt_token): token độc lập theo
+  người dùng; MỌI truy vấn token lọc theo người đăng nhập.
+  Sequence: (1) CHỈ kiểm tra token + định dạng cơ bản (422)
+  – KHÔNG kiểm tra question_id trùng/thuộc quiz ở bước này;
+  (2) tra token; (3) ĐÃ CÓ → replay: KHÔNG kiểm tra quiz/
+  câu hỏi hiện tại, KHÔNG tính lại điểm hay attempt_type,
+  KHÔNG ghi; chuẩn hóa theo TẬP CÂU TRONG SNAPSHOT (thứ tự
+  không quan trọng; không gửi ≡ null); ID trùng, ID ngoài
+  snapshot, khác course/quiz, khác đáp án → 409
+  submission_token_conflict (body chỉ code + message);
+  tương đương → 200 dựng từ snapshot; (4) CHƯA CÓ → kiểm
+  tra quyền, quiz approved/đang liên kết (404), question_id
+  trùng/ngoài quiz (422); (5) transaction: lockForUpdate
+  enrollments → TRA LẠI TOKEN (đọc có khóa) → đã có thì
+  replay; chưa có thì đọc status → attempt_type → chấm →
+  ghi bài + snapshot → commit → 201.
+  UNIQUE vẫn là lớp cuối (không dựa riêng vào khóa dòng):
+  lỗi trùng → bắt NGOÀI transaction (đã rollback) → SELECT
+  mới → replay → 200/409.
+  P0.3-1 chưa gọi CertificateIssuer (tích hợp ở P0.3-3).
+  Thứ tự câu hỏi: questions.id tăng dần (chưa xáo trộn).
+  Đã đăng ký vẫn làm được khi khóa học gỡ công bố.
+  Script race MySQL đặt ngoài repository (như RC1–RC9).
+  question_count_snapshot = số dòng submission_answers;
+  correct_count = số dòng đúng; score = correct_count /
+  question_count_snapshot × 100 (half-up 2 chữ số).
+  Không giới hạn số lần làm official. Không log token
+  cùng câu trả lời.
 end note
 
 note right of enrollment_document_progress
@@ -641,6 +723,10 @@ note right of enrollment_document_progress
   completed_at, completion_method.
   Không bao giờ xóa dòng hay đặt lại is_completed = false
   (kể cả khi học liệu bị ngừng sử dụng).
+  Mẫu số tiến độ chỉ gồm liên kết có id ≤
+  enrollments.progress_scope_link_id (xem ghi chú enrollments).
+  Xác nhận hoàn thành: khóa dòng enrollments TRƯỚC khi ghi;
+  sau commit → CertificateIssuer (transaction riêng).
 end note
 
 note right of video_watch_sessions
@@ -656,8 +742,26 @@ note right of video_watch_heartbeats
 end note
 
 note bottom of submission_answers
-  P0.3. UNIQUE(submission_id, question_id)
+  P0.3. UNIQUE(submission_id, question_id) và
+  UNIQUE(submission_id, question_position) – UNIQUE GHÉP
+  trong một bài nộp, không phải UNIQUE toàn bảng.
   is_correct, correct_answer_snapshot chốt lúc chấm.
+  NOT NULL: question_content_snapshot, choices_snapshot,
+  explanation_snapshot, question_position,
+  correct_answer_snapshot, is_correct (selected_answer
+  nullable = bỏ qua).
+  Kiểm tra LIÊN DÒNG do backend trong transaction, trước
+  COMMIT (không dùng CHECK): số dòng = question_count_snapshot;
+  số dòng đúng = correct_count; score = correct_count /
+  question_count_snapshot × 100; question_position liên
+  tục 1…N; snapshot từng câu đầy đủ, nhất quán. Sai →
+  rollback toàn bộ.
+  Snapshot đầy đủ lúc nộp: question_content_snapshot,
+  choices_snapshot, explanation_snapshot, question_position
+  → xem lại bài cũ KHÔNG phụ thuộc questions hiện tại.
+  Một dòng cho MỖI câu của quiz lúc nộp (kể cả câu bỏ qua:
+  selected_answer NULL, is_correct = false), tối đa 20.
+  Không đổi chính sách: không sửa quiz/câu hỏi sau approved.
 end note
 
 note right of course_completion_requirements
@@ -689,6 +793,29 @@ note right of certificates
   tên (snapshot), email sinh viên, tên khóa học, ngày cấp,
   trạng thái, lý do, người/thời điểm thu hồi. KHÔNG thấy
   final_score, learning_material_percent, file_path.
+  P0.3: certificate_code = EDUAI-YYYY-XXXXXXXX (YYYY = năm
+  cấp, XXXXXXXX = 8 ký tự A–Z/0–9 ngẫu nhiên). UNIQUE cả mã
+  và certificate_code_suffix (đuôi không trùng kể cả khác
+  năm); CHECK mẫu mã, đuôi khớp 8 ký tự cuối. Trùng → sinh
+  lại, số lần thử có giới hạn; không bỏ qua UNIQUE. Hết lượt
+  thử → không cấp lần này. Không cấp khi enrollment thiếu
+  progress_scope_link_id.
+  Chứng chỉ là trang HTML in/lưu PDF từ trình duyệt; không
+  cài package PDF; file_path = NULL. revoked → không hiển
+  thị như chứng chỉ còn hiệu lực, không tải/in.
+  Tự động xét cấp sau mỗi bài official và mỗi lần xác nhận
+  hoàn thành học liệu, trong transaction RIÊNG sau khi sự
+  kiện đã commit (khóa dòng enrollments);
+  UNIQUE(enrollment_id) chặn cấp trùng.
+  CertificateIssuer::evaluate(Enrollment) idempotent: khóa
+  enrollment → in_progress? → có mốc? → chưa có chứng chỉ?
+  → điều kiện 0–3 → tạo certificate + lịch sử → completed.
+  Chứng chỉ là dữ liệu DẪN XUẤT: không outbox/queue/pending.
+  Thất bại → rollback riêng, bài nộp/tiến độ giữ nguyên.
+  Thử lại: sự kiện học tập sau, nhánh retry 200 của API nộp
+  bài, lệnh Artisan certificates:reconcile (không xóa/ghi
+  đè/cấp lại chứng chỉ đã có).
+  Admin tìm theo mã và lọc theo khóa học.
 end note
 
 note bottom of certificate_status_histories

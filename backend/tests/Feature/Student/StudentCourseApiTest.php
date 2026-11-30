@@ -5,15 +5,20 @@ namespace Tests\Feature\Student;
 use App\Enums\EnrollmentStatus;
 use App\Models\Course;
 use App\Models\CourseCompletionRequirement;
+use App\Models\CourseDocument;
 use App\Models\CourseQuiz;
 use App\Models\Enrollment;
 use App\Models\Question;
 use App\Models\Quiz;
 use App\Models\User;
+use App\Services\Courses\CourseStructureGuard;
 use App\Services\Courses\StudentEnrollmentService;
+use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -50,6 +55,17 @@ class StudentCourseApiTest extends TestCase
     private function enroll(Course $course, array $payload = [], ?User $user = null): TestResponse
     {
         return $this->as($user ?? $this->student)->postJson("/api/student/courses/{$course->id}/enroll", $payload);
+    }
+
+    /**
+     * Khóa học đã công bố có học liệu – điều kiện để đăng ký qua API từ P0.3-2 (cần mốc phạm vi tiến độ).
+     */
+    private function enrollableCourse(): Course
+    {
+        $course = Course::factory()->published()->create();
+        CourseDocument::factory()->for($course)->create();
+
+        return $course;
     }
 
     private function unpublish(Course $course): void
@@ -180,7 +196,7 @@ class StudentCourseApiTest extends TestCase
 
     public function test_enroll_creates_enrollment_from_server_side_data_only(): void
     {
-        $course = Course::factory()->published()->create();
+        $course = $this->enrollableCourse();
         $other = User::factory()->create();
         $otherCourse = Course::factory()->published()->create();
         $this->freezeTime();
@@ -206,7 +222,7 @@ class StudentCourseApiTest extends TestCase
 
     public function test_repeated_enroll_returns_existing_enrollment_with_200_and_changes_nothing(): void
     {
-        $course = Course::factory()->published()->create();
+        $course = $this->enrollableCourse();
         $first = $this->enroll($course)->assertCreated()->json('data');
         $completed = Course::factory()->published()->create();
         $done = Enrollment::factory()->completed()->for($this->student)->for($completed)
@@ -223,7 +239,7 @@ class StudentCourseApiTest extends TestCase
 
     public function test_enrolled_student_keeps_enrollment_after_unpublish_and_new_students_cannot_enroll(): void
     {
-        $course = Course::factory()->published()->create();
+        $course = $this->enrollableCourse();
         $enrollment = $this->enroll($course)->assertCreated()->json('data');
         $this->unpublish($course);
         $newcomer = User::factory()->create();
@@ -267,11 +283,114 @@ class StudentCourseApiTest extends TestCase
     {
         // Lớp chặn cuối khi hai request đồng thời (mục 4.6). Nhánh "bắt lỗi UNIQUE → đọc lại" cần hai kết nối MySQL thật
         // (SQLite :memory: trong transaction của RefreshDatabase không mô phỏng được) – kiểm chứng ở F8.
-        $course = Course::factory()->published()->create();
+        $course = $this->enrollableCourse();
         $this->enroll($course)->assertCreated();
 
         $this->expectException(UniqueConstraintViolationException::class);
         Enrollment::factory()->for($this->student)->for($course)->create();
+    }
+
+    // ---------- P0.3-2: mốc phạm vi tiến độ (progress_scope_link_id, ERD mục 4.3.2) ----------
+
+    public function test_enroll_assigns_progress_scope_to_highest_link_id_including_retired_links(): void
+    {
+        $course = Course::factory()->published()->create();
+        $first = CourseDocument::factory()->for($course)->create();
+        $retiredLast = CourseDocument::factory()->for($course)->retired()->create(); // mọi liên kết, kể cả đã ngừng sử dụng
+        CourseDocument::factory()->for(Course::factory()->published()->create())->create(); // khóa học khác, id lớn hơn
+
+        $this->enroll($course, ['progress_scope_link_id' => $first->id])->assertCreated()
+            ->assertJsonMissingPath('data.progress_scope_link_id'); // không nhận từ client, không trả ra
+
+        $this->assertSame($retiredLast->id, Enrollment::sole()->progress_scope_link_id);
+    }
+
+    public function test_materials_added_after_enrollment_do_not_change_the_scope(): void
+    {
+        $course = $this->enrollableCourse();
+        $this->enroll($course)->assertCreated();
+        $scope = Enrollment::sole()->progress_scope_link_id;
+
+        $later = CourseDocument::factory()->for($course)->create();
+        $this->enroll($course)->assertOk(); // đăng ký lại (idempotent) không đổi mốc
+        $newcomer = User::factory()->create();
+        $this->enroll($course, user: $newcomer)->assertCreated();
+
+        $this->assertSame($scope, Enrollment::query()->where('user_id', $this->student->id)->value('progress_scope_link_id'));
+        $this->assertSame($later->id, Enrollment::query()->where('user_id', $newcomer->id)->value('progress_scope_link_id'));
+        $this->assertGreaterThan($scope, $later->id);
+    }
+
+    public function test_enroll_refuses_course_without_any_material_and_creates_nothing(): void
+    {
+        $course = Course::factory()->published()->create();
+
+        $this->enroll($course)->assertStatus(409)
+            ->assertJsonPath('code', 'course_no_materials')
+            ->assertJsonPath('message', 'Khóa học chưa có học liệu nên chưa thể đăng ký.');
+        $this->assertSame(0, Enrollment::count());
+    }
+
+    public function test_concurrent_enroll_committed_before_the_lock_is_returned_with_its_own_scope(): void
+    {
+        // Mô phỏng request song song: trong lúc request này chờ khóa courses, request kia đã tạo enrollment (mốc = L1) và
+        // admin vừa thêm học liệu L2. Sau khi khóa, service đọc lại thấy enrollment đó → trả 200, KHÔNG tạo bản ghi thứ hai
+        // và KHÔNG gán lại mốc theo MAX hiện tại (L2). Nhánh bắt lỗi UNIQUE cần hai kết nối MySQL thật (ghi chú ở test trên).
+        $course = Course::factory()->published()->create();
+        $l1 = CourseDocument::factory()->for($course)->create();
+        $race = (object) ['competitor' => null];
+        $this->app->instance(CourseStructureGuard::class, new class($course, $this->student, $l1, $race) extends CourseStructureGuard
+        {
+            public function __construct(private Course $target, private User $student, private CourseDocument $l1, private object $race) {}
+
+            public function lockCourse(Course $course): Course
+            {
+                if ($this->race->competitor === null && $course->is($this->target)) {
+                    CourseDocument::factory()->for($this->target)->create(); // L2 thêm trong lúc chờ khóa
+                    $this->race->competitor = DB::table('enrollments')->insertGetId([
+                        'user_id' => $this->student->id, 'course_id' => $this->target->id,
+                        'progress_scope_link_id' => $this->l1->id, 'status' => 'in_progress',
+                        'enrolled_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+
+                return parent::lockCourse($course);
+            }
+        });
+
+        $this->enroll($course)->assertOk()->assertJsonPath('data.id', $race->competitor);
+        $this->assertNotNull($race->competitor, 'Request song song phải đã chạy trong lúc chờ khóa');
+
+        $this->assertSame(1, Enrollment::count(), 'Không tạo enrollment thứ hai');
+        $this->assertSame($l1->id, Enrollment::sole()->progress_scope_link_id, 'Giữ mốc của enrollment đã có, không dùng MAX hiện tại');
+        $this->assertSame(2, CourseDocument::query()->where('course_id', $course->id)->count());
+    }
+
+    public function test_scope_cannot_be_mass_assigned_and_no_write_path_can_skip_it(): void
+    {
+        // Không gán hàng loạt được (Enrollment::$fillable = []): client/code khác không đặt mốc qua fill()/create()
+        $this->assertThrows(fn () => new Enrollment(['progress_scope_link_id' => 1]), MassAssignmentException::class);
+
+        // Mọi đường ghi khác service (vd. INSERT trực tiếp) đều bị database chặn khi thiếu mốc (NOT NULL từ migration A)
+        $course = $this->enrollableCourse();
+        $this->assertThrows(fn () => DB::table('enrollments')->insert([
+            'user_id' => $this->student->id, 'course_id' => $course->id, 'status' => 'in_progress', 'enrolled_at' => now(),
+        ]), QueryException::class);
+        $this->assertSame(0, Enrollment::count());
+    }
+
+    public function test_enrollment_factory_reuses_existing_link_and_creates_at_most_one(): void
+    {
+        $course = Course::factory()->published()->create();
+        $a = Enrollment::factory()->for($course)->create();
+        $b = Enrollment::factory()->for($course)->create();
+        $this->assertSame(1, CourseDocument::query()->where('course_id', $course->id)->count());
+        $this->assertSame($a->progress_scope_link_id, $b->progress_scope_link_id);
+
+        $withMaterial = Course::factory()->published()->create();
+        $link = CourseDocument::factory()->for($withMaterial)->create();
+        $this->assertSame($link->id, Enrollment::factory()->for($withMaterial)->create()->progress_scope_link_id);
+        $this->assertSame(1, CourseDocument::query()->where('course_id', $withMaterial->id)->count());
     }
 
     // ---------- F4. Khóa học của tôi ----------

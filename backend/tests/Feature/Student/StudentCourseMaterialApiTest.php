@@ -145,6 +145,8 @@ class StudentCourseMaterialApiTest extends TestCase
 
     public function test_out_of_scope_documents_are_hidden(): void
     {
+        // Học liệu có trước khi đăng ký (khóa học đã công bố luôn có học liệu – mốc phạm vi tiến độ P0.3-2)
+        $visible = $this->material();
         $this->enrollAt(now());
         $otherCourse = Course::factory()->published()->create();
         $foreign = $this->material($otherCourse);
@@ -154,7 +156,6 @@ class StudentCourseMaterialApiTest extends TestCase
         $deleted->document->delete();
         $detached = $this->material();
         $detached->delete();
-        $visible = $this->material();
 
         foreach ([$foreign->document_id, $personal->id, $deleted->document_id, $detached->document_id, 999999, '99999999999999999999'] as $id) {
             $this->assertMaterialHidden($id);
