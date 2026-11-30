@@ -1,3 +1,9 @@
 # Workspace cục bộ của Postman (chỉ chứa cấu hình workspace, không phải mã nguồn)
 /postman/
 /.postman/
+# Cấu hình và ghi chú của công cụ hỗ trợ viết code
+.claude/
+CLAUDE.md
+**/CLAUDE.md
+PROJECT_SCOPE.md
+PROJECT_STATUS.md
