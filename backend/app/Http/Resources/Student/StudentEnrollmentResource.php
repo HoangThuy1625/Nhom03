@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Student;
 
 use App\Models\Enrollment;
+use App\Services\Courses\EnrollmentProgressCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,12 @@ class StudentEnrollmentResource extends JsonResource
             'enrolled_at' => $this->enrolled_at?->toIso8601String(),
             'completed_at' => $this->completed_at?->toIso8601String(),
             'course' => $this->whenLoaded('course', fn () => new StudentCourseResource($this->course)),
+            // P2-3: { completed_count, total_count, percent } – chỉ khi controller đã tính trước theo lô
+            // (EnrollmentProgressCalculator::preload); chưa tính → bỏ khóa này, không tự truy vấn (tránh N+1).
+            'progress' => $this->when(
+                $this->resource->relationLoaded(EnrollmentProgressCalculator::PRELOADED),
+                fn () => $this->resource->getRelation(EnrollmentProgressCalculator::PRELOADED),
+            ),
         ];
     }
 }

@@ -12,6 +12,7 @@ import CompletionRequirementsPanel from '@/components/features/admin-courses/Com
 import ConfirmActionDialog from '@/components/features/admin-courses/ConfirmActionDialog.vue'
 import CourseMaterialsPanel from '@/components/features/admin-courses/CourseMaterialsPanel.vue'
 import CoursePublicationPanel from '@/components/features/admin-courses/CoursePublicationPanel.vue'
+import AiQuizGeneratorPanel from '@/components/features/admin-courses/AiQuizGeneratorPanel.vue'
 import CourseQuizzesPanel from '@/components/features/admin-courses/CourseQuizzesPanel.vue'
 import CourseStatusChip from '@/components/features/admin-courses/CourseStatusChip.vue'
 import CourseStatusHistoryList from '@/components/features/admin-courses/CourseStatusHistoryList.vue'
@@ -86,6 +87,13 @@ watch(
 /** Panel con báo thay đổi → tải lại chi tiết (điều kiện công bố, số lượt đăng ký) mà không hiện skeleton */
 function refreshCourse() {
   load({ silent: true })
+}
+
+/** Quiz AI vừa được gắn vào khóa học → tải lại danh sách quiz của khóa học và chi tiết khóa học */
+const quizzesVersion = ref(0)
+function onAiQuizAttached() {
+  quizzesVersion.value++
+  refreshCourse()
 }
 
 /** Công bố/gỡ công bố thành công, hoặc server báo trạng thái đã khác → luôn đọc lại từ server */
@@ -240,12 +248,16 @@ async function confirmDelete() {
         :enrollments-count="course.enrollmentsCount"
         @changed="refreshCourse"
       />
-      <CourseQuizzesPanel
-        v-else-if="activeTab === 'quizzes'"
-        :course-id="course.id"
-        :enrollments-count="course.enrollmentsCount"
-        @changed="refreshCourse"
-      />
+      <template v-else-if="activeTab === 'quizzes'">
+        <!-- AI-MVP: AI tạo quiz từ học liệu → admin duyệt → gắn vào khóa học (danh sách bên dưới tải lại) -->
+        <AiQuizGeneratorPanel :course-id="course.id" @changed="onAiQuizAttached" />
+        <CourseQuizzesPanel
+          :key="quizzesVersion"
+          :course-id="course.id"
+          :enrollments-count="course.enrollmentsCount"
+          @changed="refreshCourse"
+        />
+      </template>
       <CourseStatusHistoryList v-else :course-id="course.id" :version="historyVersion" />
 
       <ConfirmActionDialog

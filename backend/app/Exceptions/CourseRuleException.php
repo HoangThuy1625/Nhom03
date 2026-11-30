@@ -48,6 +48,9 @@ class CourseRuleException extends RuntimeException
     // P0.3-2 – mốc phạm vi tiến độ khi đăng ký (mục 4.3.2)
     public const NO_PROGRESS_SCOPE = 'course_no_materials';
 
+    // AI-MVP – duyệt quiz AI: chỉ quiz đang chờ duyệt mới được duyệt/từ chối
+    public const QUIZ_NOT_PENDING = 'course_quiz_not_pending';
+
     /**
      * @param  list<array{code: string, message: string, quiz_id?: int}>  $failedConditions
      */
@@ -155,6 +158,11 @@ class CourseRuleException extends RuntimeException
     public static function noProgressScope(): self
     {
         return new self(self::NO_PROGRESS_SCOPE, 'Khóa học chưa có học liệu nên chưa thể đăng ký.', 409);
+    }
+
+    public static function quizNotPending(): self
+    {
+        return new self(self::QUIZ_NOT_PENDING, 'Quiz này đã được duyệt hoặc từ chối trước đó.', 409);
     }
 
     public function render(): JsonResponse

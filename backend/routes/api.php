@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\AdminAccessController;
+use App\Http\Controllers\Api\Admin\AdminCourseAiQuizController;
 use App\Http\Controllers\Api\Admin\AdminCourseController;
 use App\Http\Controllers\Api\Admin\AdminCourseMaterialController;
 use App\Http\Controllers\Api\Admin\AdminCourseQuizController;
@@ -112,5 +113,15 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->name('admin.
             Route::post('/', 'store')->name('store');
             Route::patch('/{quiz}', 'update')->name('update');
             Route::delete('/{quiz}', 'destroy')->name('destroy');
+        });
+
+    // AI-MVP – AI tạo quiz từ học liệu đã trích xuất, admin xem trước và duyệt/từ chối (gắn quiz dùng API ở trên).
+    Route::prefix('courses/{course}/ai-quizzes')->name('courses.ai-quizzes.')->controller(AdminCourseAiQuizController::class)
+        ->whereNumber(['course', 'quiz'])->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+            Route::get('/{quiz}', 'show')->name('show');
+            Route::post('/{quiz}/approve', 'approve')->name('approve');
+            Route::post('/{quiz}/reject', 'reject')->name('reject');
         });
 });

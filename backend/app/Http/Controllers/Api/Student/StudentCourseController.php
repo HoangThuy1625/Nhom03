@@ -11,6 +11,7 @@ use App\Http\Resources\Student\StudentCourseResource;
 use App\Http\Resources\Student\StudentEnrollmentResource;
 use App\Models\Course;
 use App\Models\CourseQuiz;
+use App\Services\Courses\EnrollmentProgressCalculator;
 use App\Services\Courses\StudentEnrollmentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,11 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 class StudentCourseController extends Controller
 {
     use ResolvesStudentCourse;
+
+    /**
+     * P2-3: mọi enrollment trả về đều kèm `progress` tính theo lô (một truy vấn cho cả trang).
+     */
+    public function __construct(private readonly EnrollmentProgressCalculator $progress) {}
 
     /**
      * GET /api/student/courses – danh mục: chỉ khóa học published, chưa xóa mềm; có phân trang.
@@ -46,6 +52,8 @@ class StudentCourseController extends Controller
             ->paginate($filters['per_page'] ?? ListStudentCoursesRequest::DEFAULT_PER_PAGE)
             ->withQueryString();
 
+        $this->progress->preload($page->getCollection()->flatMap(fn (Course $c) => $c->enrollments));
+
         return StudentCourseResource::collection($page);
     }
 
@@ -54,12 +62,13 @@ class StudentCourseController extends Controller
      */
     public function show(Request $request, string $course): StudentCourseResource
     {
-        $found = $this->findVisibleCourse($course);
-
-        return new StudentCourseResource($found->load([
+        $found = $this->findVisibleCourse($course)->load([
             'completionRequirement',
             'enrollments' => fn ($q) => $q->where('user_id', $request->user()->id),
-        ]));
+        ]);
+        $this->progress->preload($found->enrollments);
+
+        return new StudentCourseResource($found);
     }
 
     /**
@@ -70,8 +79,9 @@ class StudentCourseController extends Controller
         $found = $this->findVisibleCourse($course);
 
         [$enrollment, $created] = $service->enroll($request->user(), $found);
+        $this->progress->preload($enrollment->load('course.completionRequirement'));
 
-        return (new StudentEnrollmentResource($enrollment->load('course.completionRequirement')))
+        return (new StudentEnrollmentResource($enrollment))
             ->response()->setStatusCode($created ? 201 : 200);
     }
 
@@ -85,6 +95,8 @@ class StudentCourseController extends Controller
             ->latest('enrolled_at')->latest('id')
             ->paginate($request->validated('per_page') ?? ListStudentCoursesRequest::DEFAULT_PER_PAGE)
             ->withQueryString();
+
+        $this->progress->preload($page->getCollection());
 
         return StudentEnrollmentResource::collection($page);
     }
