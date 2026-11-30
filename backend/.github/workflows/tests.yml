@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        php: [8.3, 8.4, 8.5]
+        # Dự án yêu cầu PHP >= 8.4.1 (platform check của bộ dependency đang khóa)
+        php: [8.4, 8.5]
 
     name: PHP ${{ matrix.php }}
 

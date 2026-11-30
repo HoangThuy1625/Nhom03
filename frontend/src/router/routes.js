@@ -76,6 +76,14 @@ const appRoutes = [
     props: true,
     meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Đọc học liệu' },
   },
+  // P0.3-1 – làm quiz của khóa học (backend: đăng ký của chính mình + quiz đã duyệt liên kết với khóa học)
+  {
+    path: '/courses/:id(\\d+)/quizzes/:quizId(\\d+)',
+    name: 'course-quiz',
+    component: () => import('@/pages/courses/QuizTakePage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Làm quiz' },
+  },
   {
     path: '/my-courses',
     name: 'my-courses',

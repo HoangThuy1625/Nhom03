@@ -252,11 +252,15 @@ class CourseMaterialApiTest extends TestCase
 
     public function test_upload_is_allowed_after_enrollment_and_on_published_course(): void
     {
+        // Khóa học đã công bố luôn có học liệu trước khi có sinh viên đăng ký (P0.3-2: enrollment cần mốc phạm vi tiến độ)
         $course = Course::factory()->published()->create();
+        $existing = $this->material($course);
         Enrollment::factory()->for($course)->create();
 
-        $this->upload($course, ['file' => $this->txt()])->assertCreated();
-        $this->assertSame(1, $course->courseDocuments()->count());
+        $documentId = $this->upload($course, ['file' => $this->txt()])->assertCreated()->json('data.id');
+        $this->assertSame(2, $course->courseDocuments()->count(), 'Upload sau đăng ký thêm đúng một liên kết mới');
+        $this->assertTrue($course->courseDocuments()->where('document_id', $documentId)->exists());
+        $this->assertNotSame($existing->document_id, $documentId);
     }
 
     public function test_storage_failure_returns_500_without_records_or_files(): void
@@ -465,10 +469,12 @@ class CourseMaterialApiTest extends TestCase
     {
         $document = $this->material(Course::factory()->create())->document;
         Enrollment::factory()->for($this->course)->create();
+        $linksBefore = $this->course->courseDocuments()->count(); // gồm liên kết làm mốc phạm vi tiến độ của enrollment
 
         $this->attach($this->course, ['document_id' => $document->id])
             ->assertUnprocessable()->assertJsonPath('code', 'course_structure_locked');
-        $this->assertSame(0, $this->course->courseDocuments()->count());
+        $this->assertSame($linksBefore, $this->course->courseDocuments()->count(), 'Không tạo liên kết mới');
+        $this->assertFalse($this->course->courseDocuments()->where('document_id', $document->id)->exists());
     }
 
     public function test_failed_attach_write_leaves_no_link(): void

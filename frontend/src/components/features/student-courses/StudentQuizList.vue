@@ -1,21 +1,35 @@
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import BaseAlert from '@/components/base/BaseAlert.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
+import { pickCourseSource } from '@/config/studentCourses'
 import { normalizeCourseApiError } from '@/services/courseApiError'
 import { listCourseQuizzes } from '@/services/studentCourseMaterialService'
 
 /**
- * Quiz đã duyệt của khóa học (GET /student/courses/{c}/quizzes) – CHỈ XEM: tên, số câu, bắt buộc hay không.
- * Không có câu hỏi/đáp án (backend không trả); làm bài và chấm điểm thuộc P0.3 nên nút "Làm bài" bị vô hiệu.
+ * Quiz đã duyệt của khóa học (GET /student/courses/{c}/quizzes): tên, số câu, bắt buộc hay không; danh sách không có
+ * câu hỏi/đáp án (backend không trả). "Làm bài" mở trang course-quiz (P0.3-1) – backend vẫn kiểm tra quyền khi tải đề.
  */
 const props = defineProps({
   courseId: { type: [Number, String], required: true },
 })
+
+const route = useRoute()
+// Giữ nguồn điều hướng (?from=) của trang khóa học để trang làm quiz quay lại đúng chỗ (chỉ khóa trong danh sách cho phép)
+const courseSource = computed(() => pickCourseSource(route.query.from))
+
+function quizRoute(quiz) {
+  return {
+    name: 'course-quiz',
+    params: { id: String(props.courseId), quizId: String(quiz.id) },
+    query: courseSource.value ? { from: courseSource.value } : {},
+  }
+}
 
 const quizzes = ref([])
 const status = ref('loading')
@@ -50,9 +64,6 @@ onBeforeUnmount(() => {
     <h2 id="course-quizzes-heading" class="font-headline-sm text-headline-sm text-on-surface">
       Quiz của khóa học
     </h2>
-    <BaseAlert tone="info">
-      Chức năng làm bài và chấm điểm sẽ được triển khai ở phiên bản tiếp theo.
-    </BaseAlert>
 
     <div v-if="status === 'loading'" class="flex flex-col gap-space-sm" aria-busy="true">
       <SkeletonBlock v-for="index in 2" :key="index" class="h-16 rounded-xl" />
@@ -94,9 +105,9 @@ onBeforeUnmount(() => {
           variant="secondary"
           size="sm"
           icon-left="play_arrow"
-          disabled
           class="self-start sm:self-center"
-          title="Chức năng làm bài sẽ được triển khai ở phiên bản tiếp theo"
+          :to="quizRoute(quiz)"
+          :aria-label="`Làm bài ${quiz.title}`"
         >
           Làm bài
         </BaseButton>

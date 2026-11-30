@@ -79,6 +79,8 @@ try {
   tStart = Date.now()
   // 1–2. Phân quyền
   await go('/courses/2/materials/201')
+  // Profile Chrome mới tải toàn bộ module Vite lần đầu (1,5–2,5 giây) → chờ chuyển hướng thay vì chỉ ngủ cố định
+  await waitFor(`location.pathname === '/login'`)
   await check('1. Khách vào trình đọc → chuyển về đăng nhập', (await js('location.pathname')) === '/login', await path())
   await send('Network.setCookie', { name: 'XSRF-TOKEN', value: 'x', domain: 'localhost', path: '/' })
   await setRole('admin')
@@ -144,11 +146,13 @@ try {
   items = await listItems()
   body = await main()
   await check('10a. Quiz: chỉ quiz đã duyệt, đúng thứ tự, có số câu và nhãn bắt buộc', JSON.stringify(items.map((i) => i.title)) === JSON.stringify(['Quiz ôn tập', 'Quiz chương 1']) && items[1].text.includes('10 câu hỏi') && lower(items[1].text).includes('bắt buộc') && lower(items[0].text).includes('không bắt buộc') && !body.includes('Quiz chờ duyệt'))
-  await check('10b. Nút "Làm bài" luôn disabled, có ghi chú phiên bản tiếp theo', items.every((i) => i.buttons.length === 1 && i.buttons[0].text.endsWith('Làm bài') && i.buttons[0].disabled) && body.includes('Chức năng làm bài và chấm điểm sẽ được triển khai ở phiên bản tiếp theo.'))
+  // S5.4d-2: "Làm bài" là liên kết tới trang làm quiz (course-quiz); đã bỏ ghi chú "phiên bản tiếp theo"
+  await check('10b. "Làm bài" là liên kết tới /courses/2/quizzes/{id}, không còn ghi chú phiên bản tiếp theo', JSON.stringify(items.map((i) => i.link)) === JSON.stringify(['/courses/2/quizzes/51', '/courses/2/quizzes/50']) && items.every((i) => i.buttons.length === 0) && !body.includes('phiên bản tiếp theo'))
   await check('10c. Không gọi API nào ngoài GET /quizzes khi xem quiz', (await calls(t0, isMaterialApi)).map((c) => `${c.method} ${c.path}`).join() === 'GET /api/student/courses/2/quizzes')
-  await clickText('main button', 'Làm bài')
-  await sleep(300)
-  await check('10d. Bấm "Làm bài" (disabled) không điều hướng, không gọi API', (await path()) === '/courses/2?tab=quizzes' && (await calls(t0, isMaterialApi)).length === 1)
+  await clickText('main a', 'Làm bài')
+  await waitFor(`location.pathname === '/courses/2/quizzes/51'`)
+  await waitFor(has('Câu 1 / 5'))
+  await check('10d. Bấm "Làm bài" → trang làm quiz, chỉ GET đề (không request ghi)', (await path()) === '/courses/2/quizzes/51' && (await calls(t0, isMaterialApi)).map((c) => `${c.method} ${c.path}`).join() === 'GET /api/student/courses/2/quizzes,GET /api/student/courses/2/quizzes/51')
   await go('/courses/7?tab=quizzes')
   await waitFor(has('Khóa học chưa có quiz'))
   await check('10e. Khóa không có quiz → trạng thái rỗng', (await main()).includes('Khóa học chưa có quiz'))

@@ -1,4 +1,6 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4 (kể cả Tổng quan) – không dùng database, không phải code production.
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4 (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
+// không phải code production. S5.4d mô phỏng StudentQuizController, StudentQuizSubmissionController, SubmitQuizRequest,
+// QuizSubmissionService (tra token → replay 200 / 409 → 404 / 422 → 201) và QuizGrader.
 // Mô phỏng hợp đồng P0.2b-5 đọc từ backend: StudentCourseController (index/show/enroll/myCourses), StudentCourseResource,
 // StudentEnrollmentResource, ListStudentCoursesRequest, EnsureUserHasRole, CoursePolicy (404 khi không được xem).
 // Vai trò lấy từ cookie mock_role (student | admin); không có cookie → 401.
@@ -13,6 +15,7 @@ const student = { id: 2, full_name: 'Sinh viên Thử', email: 'sv@example.com',
 const admin = { id: 1, full_name: 'Quản trị viên Thử', email: 'admin@example.com', role: 'admin' }
 
 let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes, documents
+let quizQuestions, submissions, nextSubmissionId
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -72,6 +75,23 @@ function reset() {
     { id: 51, course_id: 2, title: 'Quiz ôn tập', question_count: 5, is_required: false, sort_order: 1, review_status: 'approved' },
     { id: 52, course_id: 2, title: 'Quiz chờ duyệt', question_count: 8, is_required: false, sort_order: 3, review_status: 'pending' },
   ]
+  // S5.4d – đề quiz (questions theo id tăng dần) và bài nộp (submissions + snapshot câu trả lời) trong bộ nhớ.
+  //   Đáp án đúng xoay vòng A, B, C, D; câu 1 của quiz 51 có nội dung dạng HTML để kiểm tra hiển thị an toàn.
+  const KEYS = ['A', 'B', 'C', 'D']
+  const makeQuestions = (quizId, n) => Array.from({ length: n }, (_, i) => ({
+    id: quizId * 100 + i + 1,
+    content: quizId === 51 && i === 0 ? 'Câu 1: Thẻ <b>WHERE</b> lọc dữ liệu khi nào?' : `Câu hỏi ${i + 1} của quiz ${quizId}?`,
+    choices: KEYS.map((key) => ({ key, text: `Phương án ${key} – câu ${i + 1}` })),
+    correct: KEYS[i % 4],
+    explanation: `Giải thích câu ${i + 1}: đáp án đúng là ${KEYS[i % 4]}.`,
+  }))
+  quizQuestions = { 50: makeQuestions(50, 10), 51: makeQuestions(51, 5) }
+  submissions = []
+  nextSubmissionId = 5000
+  // quizAttempt: chế độ phản hồi GET đề; submission: chế độ mặc định của POST nộp bài; submissionQueue: danh sách chế
+  // độ dùng lần lượt cho từng POST (normal | network | unreachable | store_then_unreachable | {status, body}); submissionDelayMs: trễ
+  // TRƯỚC khi xử lý (bài vẫn được lưu sau khi trễ – mô phỏng server nhận bài dù client đã timeout)
+  Object.assign(control, { quizAttempt: 'normal', quizAttemptDelayMs: 0, submission: 'normal', submissionQueue: [], submissionDelayMs: 0 })
   // S4 – tài liệu cá nhân (DocumentController::show, DocumentExtractionController, DocumentStatusResolver).
   //   status: not_started | processing | completed | empty | failed; outcome: kết quả khi được yêu cầu trích xuất.
   const doc = (id, title, file_type, extra = {}) => ({ id, user_id: student.id, title, subject: 'Cơ sở dữ liệu', file_type, file_size: 120_000, status: 'not_started', content: null, error: null, truncated: false, outcome: null, created_at: iso(600), pendingContent: 'Chương 1\nKhái niệm cơ sở dữ liệu\n\n    Mô hình quan hệ\n<script>alert(1)</script>', ...extra })
@@ -140,6 +160,8 @@ createServer(async (req, res) => {
   // ---- Điều khiển kịch bản (chỉ dành cho script kiểm thử) ----
   if (url.pathname === '/__log') return send(res, 200, log)
   if (url.pathname === '/__reset') { reset(); return send(res, 200, { ok: true }) }
+  // S5.4d – bài nộp đã lưu (không kèm snapshot) để kiểm thử xác nhận không có bài trùng
+  if (url.pathname === '/__submissions') return send(res, 200, submissions.map((s) => ({ id: s.id, token: s.token, course_id: s.course_id, quiz_id: s.quiz_id, attempt_type: s.attempt_type, time_spent_seconds: s.time_spent_seconds })))
   if (url.pathname === '/__control') {
     const patch = raw ? JSON.parse(raw) : {}
     if (patch.preEnroll) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: patch.preEnroll, status: 'in_progress', enrolled_at: iso(1), completed_at: null })
@@ -287,6 +309,90 @@ createServer(async (req, res) => {
     const created = { id: nextEnrollmentId++, user_id: student.id, course_id: course.id, status: 'in_progress', enrolled_at: new Date().toISOString(), completed_at: null }
     enrollments.push(created)
     return send(res, 201, { data: enrollmentResource(created, true) })
+  }
+
+  // ---- S5.4d (P0.3-1): làm quiz – StudentQuizController::show (QuizAttemptResolver) và
+  // StudentQuizSubmissionController::store (SubmitQuizRequest → tra token → replay 200/409 → request mới 404/422 → 201).
+  // Đặt TRƯỚC khối S3 vì khối đó xử lý mọi GET .../quizzes/... như học liệu. ----
+  const quizId = parts[1] === 'quizzes' && /^\d+$/.test(parts[2] ?? '') ? Number(parts[2]) : null
+  const isQuizShow = quizId !== null && parts.length === 3 && req.method === 'GET'
+  const isQuizSubmit = quizId !== null && parts.length === 4 && parts[3] === 'submissions' && req.method === 'POST'
+  if (isQuizShow || isQuizSubmit) {
+    const QUIZ_NOT_FOUND = { message: 'Không tìm thấy quiz của khóa học.' }
+    const resolveQuiz = () => {
+      if (!visible(course)) return null
+      const enrollment = own(course.id)
+      const quiz = quizzes.find((q) => q.id === quizId && q.course_id === course.id && q.review_status === 'approved')
+      const questions = quizQuestions[quizId]
+      if (!enrollment || !quiz || !questions || questions.length !== quiz.question_count) return null
+      return { enrollment, quiz, questions }
+    }
+    if (isQuizShow) {
+      await sleep(control.quizAttemptDelayMs)
+      if (override(res, control.quizAttempt)) return
+      const found = resolveQuiz()
+      if (!found) return send(res, 404, QUIZ_NOT_FOUND)
+      // Không có correct_answer / explanation (StudentQuizAttemptResource)
+      return send(res, 200, { data: { id: found.quiz.id, title: found.quiz.title, question_count: found.quiz.question_count, is_required: found.quiz.is_required, questions: found.questions.map((q, i) => ({ id: q.id, position: i + 1, content: q.content, choices: q.choices })) } })
+    }
+
+    if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+    await sleep(control.submissionDelayMs)
+    const mode = control.submissionQueue.length ? control.submissionQueue.shift() : control.submission
+    // unreachable: phản hồi KHÔNG có header CORS → trình duyệt chặn, trang nhận lỗi mạng một cách xác định ('network'
+    // cắt socket thì Chrome có thể tự gửi lại POST trên kết nối mới, trang sẽ không thấy lỗi)
+    const unreachable = () => { res.writeHead(504, { 'Content-Type': 'text/plain' }); res.end('Gateway Timeout') }
+    if (mode === 'unreachable') return unreachable()
+    if (mode !== 'store_then_unreachable' && override(res, mode)) return
+
+    // SubmitQuizRequest – chỉ định dạng
+    let body = null
+    try { body = JSON.parse(raw) } catch { /* body không phải JSON */ }
+    const fail = (field, message) => send(res, 422, { message, errors: { [field]: [message] } })
+    const token = typeof body?.client_attempt_token === 'string' ? body.client_attempt_token.trim().toLowerCase() : null
+    if (!token || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(token)) return fail('client_attempt_token', 'Mã lượt nộp không hợp lệ.')
+    if (!Number.isInteger(body.time_spent_seconds) || body.time_spent_seconds < 0 || body.time_spent_seconds > 86400) return fail('time_spent_seconds', 'Thời gian làm bài không hợp lệ.')
+    if (!Array.isArray(body.answers) || body.answers.length < 5 || body.answers.length > 20) return fail('answers', 'Bài nộp phải có từ 5 đến 20 câu trả lời.')
+    for (const [index, answer] of body.answers.entries()) {
+      const keys = answer && typeof answer === 'object' && !Array.isArray(answer) ? Object.keys(answer) : null
+      if (!keys || keys.some((k) => k !== 'question_id' && k !== 'selected_answer')) return fail(`answers.${index}`, 'Mỗi câu trả lời chỉ gồm question_id và selected_answer.')
+      if (!Number.isInteger(answer.question_id) || answer.question_id < 1) return fail(`answers.${index}.question_id`, 'Mã câu hỏi không hợp lệ.')
+      if (!('selected_answer' in answer)) return fail(`answers.${index}.selected_answer`, 'Thiếu lựa chọn (dùng null nếu bỏ qua câu hỏi).')
+      if (answer.selected_answer !== null && !['A', 'B', 'C', 'D'].includes(answer.selected_answer)) return fail(`answers.${index}.selected_answer`, 'Lựa chọn phải là A, B, C, D hoặc null.')
+    }
+
+    const resource = (s) => ({ id: s.id, course_id: s.course_id, quiz_id: s.quiz_id, attempt_type: s.attempt_type, score: s.score, correct_count: s.correct_count, question_count: s.question_count, time_spent_seconds: s.time_spent_seconds, submitted_at: s.submitted_at, answers: s.answers })
+    // Tra token theo người gọi TRƯỚC mọi kiểm tra khóa học/quiz: replay → 200, khác nội dung → 409
+    const existing = submissions.find((s) => s.user_id === student.id && s.token === token)
+    if (existing) {
+      const sent = Object.fromEntries(body.answers.map((a) => [a.question_id, a.selected_answer]))
+      const same = existing.course_id === id && existing.quiz_id === quizId && existing.time_spent_seconds === body.time_spent_seconds
+        && Object.keys(sent).length === body.answers.length && existing.answers.length === body.answers.length
+        && existing.answers.every((a) => a.question_id in sent && sent[a.question_id] === a.selected_answer)
+      if (!same) return send(res, 409, { message: 'Mã lượt nộp này đã được dùng cho một bài nộp khác.', code: 'submission_token_conflict' })
+      return send(res, 200, { data: resource(existing) })
+    }
+
+    const found = resolveQuiz()
+    if (!found) return send(res, 404, QUIZ_NOT_FOUND)
+    const ids = body.answers.map((a) => a.question_id)
+    if (new Set(ids).size !== ids.length) return fail('answers', 'Mỗi câu hỏi chỉ được trả lời một lần.')
+    if (ids.length !== found.questions.length || !found.questions.every((q) => ids.includes(q.id))) return fail('answers', 'Bài nộp phải trả lời đúng và đủ các câu hỏi của quiz.')
+    const selected = Object.fromEntries(body.answers.map((a) => [a.question_id, a.selected_answer]))
+    const rows = found.questions.map((q, i) => ({ position: i + 1, question_id: q.id, content: q.content, choices: q.choices, selected_answer: selected[q.id], correct_answer: q.correct, is_correct: selected[q.id] === q.correct, explanation: q.explanation }))
+    const correct = rows.filter((r) => r.is_correct).length
+    const n = rows.length
+    const hundredths = Math.floor((20000 * correct + n) / (2 * n)) // QuizGrader: intdiv(20000·c + n, 2n)
+    const stored = {
+      id: nextSubmissionId++, user_id: student.id, course_id: id, quiz_id: quizId, token,
+      attempt_type: found.enrollment.status === 'completed' ? 'practice' : 'official',
+      score: (hundredths / 100).toFixed(2), correct_count: correct, question_count: n,
+      time_spent_seconds: body.time_spent_seconds, submitted_at: new Date().toISOString(), answers: rows,
+    }
+    submissions.push(stored)
+    // Server đã lưu bài nhưng client không nhận được phản hồi
+    if (mode === 'store_then_unreachable') return unreachable()
+    return send(res, 201, { data: resource(stored) })
   }
 
   // ---- S3: học liệu và quiz (StudentCourseMaterialController, StudentCourseController::quizzes) ----

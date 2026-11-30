@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\DocumentExtractionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\Student\StudentCourseController;
 use App\Http\Controllers\Api\Student\StudentCourseMaterialController;
+use App\Http\Controllers\Api\Student\StudentQuizController;
+use App\Http\Controllers\Api\Student\StudentQuizSubmissionController;
 use Illuminate\Support\Facades\Route;
 
 // Xác thực sinh viên và quản trị viên (Sanctum SPA cookie). Tiền tố /api do bootstrap/app.php cấu hình.
@@ -53,11 +55,16 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('documents')->name('
 Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('student.')->group(function () {
     Route::get('/my-courses', [StudentCourseController::class, 'myCourses'])->name('my-courses');
 
-    Route::prefix('courses')->name('courses.')->whereNumber(['course', 'document'])->group(function () {
+    Route::prefix('courses')->name('courses.')->whereNumber(['course', 'document', 'quiz'])->group(function () {
         Route::get('/', [StudentCourseController::class, 'index'])->name('index');
         Route::get('/{course}', [StudentCourseController::class, 'show'])->name('show');
         Route::post('/{course}/enroll', [StudentCourseController::class, 'enroll'])->middleware('throttle:20,1')->name('enroll');
         Route::get('/{course}/quizzes', [StudentCourseController::class, 'quizzes'])->name('quizzes');
+        // P0.3-1 – đề quiz để làm bài (QuizAttemptResolver; không có đáp án/giải thích)
+        Route::get('/{course}/quizzes/{quiz}', [StudentQuizController::class, 'show'])->name('quizzes.show');
+        // P0.3-1 – nộp bài một lần, idempotent theo (user, client_attempt_token) – QuizSubmissionService
+        Route::post('/{course}/quizzes/{quiz}/submissions', [StudentQuizSubmissionController::class, 'store'])
+            ->middleware('throttle:30,1')->name('quizzes.submissions.store');
 
         Route::get('/{course}/materials', [StudentCourseMaterialController::class, 'index'])->name('materials.index');
         Route::get('/{course}/materials/{document}', [StudentCourseMaterialController::class, 'show'])->name('materials.show');
