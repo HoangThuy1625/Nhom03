@@ -36,6 +36,14 @@
 '   <<sửa P0.3+>>   bảng tồn tại, sửa ở giai đoạn sau (cột ghi [P0.3] chưa tồn tại)
 '   <<mới P0.3+>>   bảng chưa tồn tại, tạo ở giai đoạn sau
 '   Cột ghi [P0.3] trên bảng <<mới/sửa P0.2a>> (vd. documents, enrollments): CHƯA tồn tại, thêm ở P0.3.
+' Cập nhật nhãn 02/12/2026 (chỉ đổi nhãn, không đổi bảng/cột/kiểu/quan hệ):
+'   <<đã có migration P0.3>>   bảng đã có migration trong mã nguồn (P0.3-1 → P0.3-3: 2026_11_29_*, 2026_12_01_*):
+'                              enrollment_document_progress, submission_answers, certificates, certificate_status_histories
+'   <<đã sửa migration P0.3>>  bảng có từ trước, đã được migration P0.3-1 sửa: submissions
+'   Cột [P0.3] của enrollments (UNIQUE(id, user_id), progress_scope_link_id) ĐÃ CÓ migration (2026_11_29_000001, 000004);
+'   cột [P0.3] của documents (video) CHƯA có. video_watch_* và mảng cá nhân hóa/AI giữ nhãn cũ (chưa có migration).
+'   "Có migration" nói về mã nguồn: đã chạy trên eduai_lms_test (quan sát 02/12/2026), CHƯA xác minh trên eduai_lms.
+'   Mới đối chiếu các cột chính với migration P0.3; đối chiếu chi tiết từng cột cần audit riêng.
 ' Quy tắc xóa khóa ngoại ghi trong <<...>>: restrict = không cho xóa bản ghi cha khi còn bản ghi con;
 ' cascade = xóa theo; set null = đặt NULL. Không ghi = restrict.
 ' CHECK = ràng buộc CHECK trên MySQL (≥ 8.0.16; máy hiện tại 8.4.3) + kiểm tra tương đương ở backend.
@@ -168,7 +176,7 @@ entity "ĐĂNG KÝ KHÓA HỌC\n(enrollments)" as enrollments <<mới P0.2a>> {
     created_at / updated_at : timestamp
 }
 
-entity "TIẾN ĐỘ HỌC LIỆU (TỔNG HỢP)\n(enrollment_document_progress)" as enrollment_document_progress <<mới P0.3+>> {
+entity "TIẾN ĐỘ HỌC LIỆU (TỔNG HỢP)\n(enrollment_document_progress)" as enrollment_document_progress <<đã có migration P0.3>> {
     * id : bigint <<PK>>
     --
     # enrollment_id : bigint <<FK enrollments, restrict>>
@@ -280,7 +288,7 @@ entity "CÂU HỎI\n(questions)" as questions <<sửa P0.2a>> {
     created_at / updated_at : timestamp
 }
 
-entity "BÀI LÀM\n(submissions)" as submissions <<sửa P0.3+>> {
+entity "BÀI LÀM\n(submissions)" as submissions <<đã sửa migration P0.3>> {
     * id : bigint <<PK>>
     --
     # quiz_id : bigint <<FK quizzes, restrict>>  [P0.3: cascade → restrict]
@@ -296,7 +304,7 @@ entity "BÀI LÀM\n(submissions)" as submissions <<sửa P0.3+>> {
     created_at / updated_at : timestamp  [P0.3]
 }
 
-entity "CÂU TRẢ LỜI\n(submission_answers)" as submission_answers <<mới P0.3+>> {
+entity "CÂU TRẢ LỜI\n(submission_answers)" as submission_answers <<đã có migration P0.3>> {
     * id : bigint <<PK>>
     --
     # submission_id : bigint <<FK submissions, restrict>>
@@ -397,7 +405,7 @@ entity "TIN NHẮN AI\n(ai_messages)" as ai_messages <<sửa P0.3+>> {
 ' 7. CHỨNG CHỈ – P0.3+
 ' ==========================================
 
-entity "CHỨNG CHỈ\n(certificates)" as certificates <<mới P0.3+>> {
+entity "CHỨNG CHỈ\n(certificates)" as certificates <<đã có migration P0.3>> {
     * id : bigint <<PK>>
     --
     # enrollment_id : bigint <<FK enrollments, UK, restrict>>
@@ -416,7 +424,7 @@ entity "CHỨNG CHỈ\n(certificates)" as certificates <<mới P0.3+>> {
     created_at / updated_at : timestamp
 }
 
-entity "LỊCH SỬ TRẠNG THÁI CHỨNG CHỈ\n(certificate_status_histories)" as certificate_status_histories <<mới P0.3+>> {
+entity "LỊCH SỬ TRẠNG THÁI CHỨNG CHỈ\n(certificate_status_histories)" as certificate_status_histories <<đã có migration P0.3>> {
     * id : bigint <<PK>>
     --
     # certificate_id : bigint <<FK certificates, restrict>>
