@@ -92,7 +92,9 @@ try {
   const navIndex = (p) => navLinks.findIndex(([path]) => path === p)
   await check('Menu sinh viên có "Khóa học" (/courses) và ngay sau là "Khóa học của tôi" (/my-courses)', navIndex('/courses') >= 0 && navLinks[navIndex('/courses')][1].endsWith('Khóa học') && navIndex('/my-courses') === navIndex('/courses') + 1 && navLinks[navIndex('/my-courses')][1].endsWith('Khóa học của tôi'), JSON.stringify(navLinks.map(([p]) => p)))
   await check('Thẻ hiển thị trạng thái Đã đăng ký / Chưa đăng ký / Đã hoàn thành', body.toLowerCase().includes('đã đăng ký') && body.toLowerCase().includes('chưa đăng ký') && body.toLowerCase().includes('đã hoàn thành'))
-  await check('Không hiển thị dữ liệu ngoài API (giảng viên, đánh giá, tiến độ, số bài)', !/Giảng viên|ThS\.|TS\.|Tiến độ|đánh giá|\d+ bài|\d+ giờ/i.test(await js(`document.querySelector('main').innerText`)))
+  // P2-3: tiến độ học liệu nay là dữ liệu THẬT của API (enrollment.progress, khối data-testid="enrollment-progress") →
+  // bỏ khối đó trước khi kiểm tra; ngoài khối đó vẫn không được có tiến độ/số liệu giả
+  await check('Không hiển thị dữ liệu ngoài API (giảng viên, đánh giá, tiến độ ngoài khối backend, số bài)', !/Giảng viên|ThS\.|TS\.|Tiến độ|đánh giá|\d+ bài|\d+ giờ/i.test(await js(`(() => { const c = document.querySelector('main').cloneNode(true); c.querySelectorAll('[data-testid="enrollment-progress"]').forEach((n) => n.remove()); return c.textContent })()`)))
   await check('Khóa học đã gỡ công bố/bản nháp không có trong danh mục', !body.includes('Khóa học đã gỡ công bố') && !body.includes('Khóa học bản nháp'))
   await check('Bố cục desktop không tràn ngang', (await shot('01-catalog-desktop')) === 0)
   await check('Bố cục 390px không tràn ngang', (await shot('01-catalog-mobile', 390)) === 0)

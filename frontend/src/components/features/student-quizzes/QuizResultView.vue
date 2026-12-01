@@ -1,17 +1,23 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import BaseAlert from '@/components/base/BaseAlert.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import ProgressRing from '@/components/base/ProgressRing.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
+import CertificateStatusNotice from '@/components/features/certificates/CertificateStatusNotice.vue'
+import { getStudentCourse } from '@/services/studentCourseService'
 import { formatDateTime } from '@/utils/format'
 
 /**
  * Kết quả bài nộp (P0.3-1) – dựng HOÀN TOÀN từ phản hồi POST (snapshot đã lưu ở server): điểm, số câu đúng, thời gian
  * làm, thời điểm nộp, loại lượt làm và từng câu với lựa chọn, đáp án đúng, giải thích. Đáp án đúng/giải thích chỉ có ở
  * đây – đề bài (GET) không chứa chúng.
+ *
+ * P0.3-3C: phản hồi nộp bài không chứa trạng thái khóa học; với bài official, đọc lại khóa học (GET, chỉ đọc) để biết
+ * backend đã chuyển enrollment sang completed và cấp chứng chỉ hay chưa. Lỗi → chỉ không hiển thị thông báo (kết quả
+ * bài làm không bị ảnh hưởng).
  */
 const props = defineProps({
   /** toQuizSubmissionResult() */
@@ -30,6 +36,23 @@ const ATTEMPT_TYPE_LABELS = {
 const attemptType = computed(
   () => ATTEMPT_TYPE_LABELS[props.result.attemptType] ?? ATTEMPT_TYPE_LABELS.official,
 )
+
+/** Enrollment sau khi nộp (completed + chứng chỉ) – null khi chưa tải / không tải được */
+const enrollmentAfterSubmit = ref(null)
+let active = true
+
+onMounted(async () => {
+  if (props.result.attemptType !== 'official') return
+  try {
+    const course = await getStudentCourse(props.result.courseId)
+    if (active) enrollmentAfterSubmit.value = course.enrollment ?? null
+  } catch {
+    // Không hiển thị thông báo chứng chỉ; kết quả bài làm vẫn đầy đủ
+  }
+})
+onBeforeUnmount(() => {
+  active = false
+})
 const scoreLabel = computed(() =>
   props.result.score.toLocaleString('vi-VN', {
     minimumFractionDigits: 0,
@@ -120,6 +143,7 @@ function choiceState(answer, choice) {
         Đây là lượt luyện tập vì bạn đã hoàn thành khóa học. Kết quả luyện tập không thay đổi kết
         quả hay chứng chỉ đã có.
       </BaseAlert>
+      <CertificateStatusNotice v-else :enrollment="enrollmentAfterSubmit" />
 
       <div class="flex flex-col gap-space-md sm:flex-row sm:items-center">
         <ProgressRing

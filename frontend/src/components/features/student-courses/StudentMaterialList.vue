@@ -17,6 +17,8 @@ import { formatFileSize } from '@/utils/format'
 /**
  * Danh sách học liệu của khóa học đã đăng ký (GET /student/courses/{c}/materials), đúng thứ tự backend trả về.
  * Chỉ mở trình đọc khi học liệu đã có nội dung văn bản; không có nút tải file gốc (P0.3), không hiển thị file_path.
+ * P2-3: nhãn "Đã hoàn thành" và "Không tính vào tiến độ" lấy nguyên từ backend (is_completed, counts_toward_progress
+ * của enrollment chính mình) – học liệu ngoài mốc vẫn hiện đã hoàn thành nhưng không tính.
  */
 const props = defineProps({
   courseId: { type: [Number, String], required: true },
@@ -103,9 +105,20 @@ function typeLabel(material) {
               {{ typeLabel(material) }} · {{ formatFileSize(material.fileSize) }}
             </p>
             <div
-              v-if="material.isRetired || !material.hasContent"
+              v-if="
+                material.isCompleted ||
+                !material.countsTowardProgress ||
+                material.isRetired ||
+                !material.hasContent
+              "
               class="flex flex-wrap gap-space-xs"
             >
+              <StatusChip v-if="material.isCompleted" tone="success" icon="check_circle">
+                Đã hoàn thành
+              </StatusChip>
+              <StatusChip v-if="!material.countsTowardProgress" tone="neutral" icon="info">
+                Không tính vào tiến độ
+              </StatusChip>
               <StatusChip v-if="material.isRetired" tone="warning" icon="block">
                 Đã ngừng sử dụng
               </StatusChip>

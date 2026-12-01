@@ -7,26 +7,40 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
+import CertificateStatusNotice from '@/components/features/certificates/CertificateStatusNotice.vue'
 import DocumentFileIcon from '@/components/features/documents/DocumentFileIcon.vue'
 import ExtractedTextView from '@/components/features/documents/ExtractedTextView.vue'
+import EnrollmentProgress from '@/components/features/student-courses/EnrollmentProgress.vue'
 import { DOCUMENT_TYPES } from '@/config/documentTypes'
 import { pickCourseSource } from '@/config/studentCourses'
 import { normalizeCourseApiError } from '@/services/courseApiError'
 import {
+  canConfirmCompletion,
+  completeCourseMaterial,
   getCourseMaterial,
   getCourseMaterialContent,
   listCourseMaterials,
 } from '@/services/studentCourseMaterialService'
-import { formatFileSize } from '@/utils/format'
+import { getStudentCourse } from '@/services/studentCourseService'
+import { formatDateTime, formatFileSize } from '@/utils/format'
 
 /**
- * Trình đọc nội dung văn bản đã trích xuất của một học liệu (S3). Chỉ đọc – không ghi tiến độ (P0.3), không xem/tải
- * file gốc (P0.3). Backend quyết định quyền (đăng ký của chính mình, quy tắc ngừng sử dụng, đúng khóa học) và trả 404
- * khi không được xem; giao diện không suy đoán nguyên nhân.
+ * Trình đọc nội dung văn bản đã trích xuất của một học liệu (S3). Không xem/tải file gốc (P0.3). Backend quyết định
+ * quyền (đăng ký của chính mình, quy tắc ngừng sử dụng, đúng khóa học) và trả 404 khi không được xem; giao diện không
+ * suy đoán nguyên nhân.
+ *
+ * P2-3 – xác nhận hoàn thành (POST …/completion): chỉ khi sinh viên bấm nút; một request tại một thời điểm; không cập
+ * nhật lạc quan – trạng thái "Đã hoàn thành" và thanh tiến độ chỉ đổi theo phản hồi thành công của server (progress do
+ * backend tính, frontend không tự tính tỷ lệ). Video không có nút (hoàn thành theo thời gian xem). Trạng thái ban đầu
+ * lấy từ GET học liệu (is_completed) và GET khóa học (enrollment.progress) nên luôn đúng sau khi tải lại trang.
  *
  * Mỗi lần mở: chi tiết học liệu + danh sách học liệu (để điều hướng, giữ trong bộ nhớ khi vẫn cùng khóa học) song song,
  * rồi nội dung của CHÍNH học liệu đó (không tải trước bài khác). Bài trước/bài sau theo đúng thứ tự backend trả về,
  * kể cả học liệu đã ngừng sử dụng mà sinh viên còn được xem; bỏ qua học liệu chưa có nội dung văn bản.
+ *
+ * P0.3-3C – hoàn thành khóa học/chứng chỉ: lấy từ GET khóa học (enrollment.status, enrollment.certificate). Sau khi
+ * xác nhận thành công, đọc lại khóa học (GET) vì backend có thể vừa cấp chứng chỉ và chuyển enrollment sang completed
+ * – frontend không tự suy ra từ tiến độ 100%.
  */
 const props = defineProps({
   id: { type: String, required: true },
@@ -42,8 +56,30 @@ const content = ref(null)
 const status = ref('loading') // loading | ready | not-ready | error
 const notFound = ref(false)
 const message = ref('')
+/** Tiến độ khóa học (enrollment.progress) – null khi không tải được: ẩn thanh, không đoán số */
+const progress = ref(null)
+const enrollmentCompleted = ref(false)
+/** Tóm tắt chứng chỉ của lượt đăng ký (enrollment.certificate) – null khi chưa có / không tải được */
+const certificate = ref(null)
+const submitting = ref(false)
+const completionError = ref('')
 let requestId = 0
+let completionRequestId = 0
 let listCache = { courseId: null, items: [] }
+
+/** Tiến độ của khóa học – lỗi không làm hỏng trình đọc (chỉ ẩn thanh tiến độ) */
+async function loadProgress(courseId, current) {
+  try {
+    const course = await getStudentCourse(courseId)
+    if (current !== requestId) return
+    progress.value = course.enrollment?.progress ?? null
+    enrollmentCompleted.value = course.enrollment?.status === 'completed'
+    certificate.value = course.enrollment?.certificate ?? null
+  } catch {
+    if (current !== requestId) return
+    progress.value = null
+  }
+}
 
 async function materialList(courseId) {
   if (listCache.courseId === courseId) return listCache.items
@@ -61,6 +97,16 @@ async function load() {
   content.value = null
   notFound.value = false
   message.value = ''
+  completionError.value = ''
+  // Request xác nhận của học liệu trước (nếu còn chạy) không còn cập nhật giao diện của học liệu này
+  completionRequestId++
+  submitting.value = false
+  if (listCache.courseId !== courseId) {
+    progress.value = null
+    enrollmentCompleted.value = false
+    certificate.value = null
+  }
+  loadProgress(courseId, current)
   try {
     const [found, list] = await Promise.all([
       getCourseMaterial(courseId, documentId),
@@ -99,6 +145,55 @@ async function load() {
   }
 }
 
+const canConfirm = computed(
+  () =>
+    canConfirmCompletion(material.value) &&
+    !material.value.isCompleted &&
+    !enrollmentCompleted.value,
+)
+
+async function confirmCompletion() {
+  if (submitting.value || !material.value || material.value.isCompleted) return
+  const current = ++completionRequestId
+  const courseId = props.id
+  const documentId = props.documentId
+  submitting.value = true
+  completionError.value = ''
+  try {
+    const result = await completeCourseMaterial(courseId, documentId)
+    const status = {
+      isCompleted: result.completion.isCompleted,
+      completedAt: result.completion.completedAt,
+      countsTowardProgress: result.completion.countsTowardProgress,
+    }
+    // Danh sách trong bộ nhớ (điều hướng) cũng phản ánh trạng thái server vừa xác nhận
+    if (listCache.courseId === courseId) {
+      listCache.items = listCache.items.map((item) =>
+        String(item.id) === String(documentId) ? { ...item, ...status } : item,
+      )
+    }
+    if (current !== completionRequestId) return
+    material.value = { ...material.value, ...status }
+    materials.value = listCache.courseId === courseId ? listCache.items : materials.value
+    progress.value = result.progress
+    // Backend có thể vừa cấp chứng chỉ (enrollment → completed): đọc lại trạng thái khóa học, không tự suy luận
+    loadProgress(courseId, requestId)
+  } catch (error) {
+    if (current !== completionRequestId) return
+    const apiError = normalizeCourseApiError(error, {
+      notFoundMessage: 'Không tìm thấy học liệu hoặc bạn không có quyền truy cập.',
+    })
+    if (apiError.kind === 'forbidden') {
+      router.replace({ name: 'forbidden' })
+      return
+    }
+    if (apiError.code === 'enrollment_completed') enrollmentCompleted.value = true
+    completionError.value = apiError.message
+  } finally {
+    if (current === completionRequestId) submitting.value = false
+  }
+}
+
 watch(
   () => [props.id, props.documentId],
   () => {
@@ -109,6 +204,7 @@ watch(
 )
 onBeforeUnmount(() => {
   requestId++
+  completionRequestId++
 })
 
 const courseSource = computed(() => pickCourseSource(route.query.from))
@@ -187,6 +283,57 @@ const typeLabel = computed(() =>
           </StatusChip>
         </div>
       </header>
+
+      <section
+        v-if="material"
+        class="flex flex-col gap-space-sm rounded-xl bg-surface-container-lowest p-space-md shadow-sm"
+        aria-label="Hoàn thành học liệu"
+        data-testid="material-completion"
+      >
+        <div class="flex flex-col gap-space-sm sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex min-w-0 flex-col gap-1">
+            <div v-if="material.isCompleted" class="flex flex-wrap gap-space-xs">
+              <StatusChip tone="success" icon="check_circle">Đã hoàn thành</StatusChip>
+              <StatusChip v-if="!material.countsTowardProgress" tone="neutral" icon="info">
+                Không tính vào tiến độ
+              </StatusChip>
+            </div>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">
+              <template v-if="material.isCompleted">
+                <template v-if="material.completedAt">
+                  Hoàn thành lúc {{ formatDateTime(material.completedAt) }}.
+                </template>
+                <template v-if="!material.countsTowardProgress">
+                  Học liệu này không thuộc phạm vi tính tiến độ của lượt đăng ký của bạn.
+                </template>
+              </template>
+              <template v-else-if="!canConfirmCompletion(material)">
+                Học liệu video được ghi nhận hoàn thành theo thời gian xem.
+              </template>
+              <template v-else-if="enrollmentCompleted">
+                Bạn đã hoàn thành khóa học nên tiến độ học liệu không còn thay đổi.
+              </template>
+              <template v-else>Đánh dấu khi bạn đã học xong học liệu này.</template>
+            </p>
+          </div>
+          <BaseButton
+            v-if="canConfirm"
+            icon-left="task_alt"
+            class="shrink-0 self-start sm:self-center"
+            :loading="submitting"
+            @click="confirmCompletion"
+          >
+            {{ submitting ? 'Đang ghi nhận…' : 'Đánh dấu đã hoàn thành' }}
+          </BaseButton>
+        </div>
+        <BaseAlert v-if="completionError" tone="error" title="Chưa ghi nhận được hoàn thành">
+          {{ completionError }}
+        </BaseAlert>
+        <EnrollmentProgress :progress="progress" label="Tiến độ khóa học" />
+        <CertificateStatusNotice
+          :enrollment="enrollmentCompleted ? { status: 'completed', certificate } : null"
+        />
+      </section>
 
       <BaseAlert v-if="status === 'not-ready'" tone="info" title="Nội dung văn bản chưa sẵn sàng">
         {{ message }}

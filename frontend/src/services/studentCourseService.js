@@ -1,4 +1,6 @@
 import { InvalidResponseError } from './apiError'
+import { toProgress } from './courseProgress'
+import { toCertificateSummary } from './studentCertificateService'
 import { ensureCsrf } from './csrf'
 import http from './http'
 
@@ -13,6 +15,8 @@ import http from './http'
  *   GET  /student/my-courses?page=&per_page=  → 200 { data: Enrollment[] (kèm course), links, meta }
  *
  * Trạng thái đăng ký chỉ lấy từ phản hồi của server – không tự đặt status/enrolled_at ở frontend.
+ * P2-3: mỗi Enrollment kèm `progress` { completed_count, total_count, percent } do backend tính (courseProgress.js).
+ * P0.3-3C: và `certificate` { id, status, issued_at, revoked_at } | null (studentCertificateService.js).
  * Backend có thêm tham số `subject` (lọc chính xác) nhưng S1 chỉ dùng tìm kiếm theo quyết định đã chốt.
  */
 export const STUDENT_COURSES_ENDPOINT = '/student/courses'
@@ -42,6 +46,13 @@ function toEnrollment(raw) {
     status: raw.status,
     enrolledAt: raw.enrolled_at ?? null,
     completedAt: raw.completed_at ?? null,
+    /** P2-3 – tiến độ học liệu do backend tính; null khi phản hồi không kèm (vd. khóa học lồng trong phản hồi khác) */
+    progress: toProgress(raw.progress),
+    /**
+     * P0.3-3C – chứng chỉ của lượt đăng ký: { id, status, issuedAt, revokedAt } | null (chưa cấp) | undefined (phản hồi
+     * không kèm). Trạng thái hoàn thành chỉ theo `status` do backend đặt, không suy ra từ tiến độ 100%.
+     */
+    certificate: toCertificateSummary(raw.certificate),
   }
 }
 

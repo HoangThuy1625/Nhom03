@@ -1,16 +1,25 @@
 import { InvalidResponseError } from './apiError'
+import { toProgress } from './courseProgress'
+import { ensureCsrf } from './csrf'
 import { toExtractedContent } from './extractedContent'
 import http from './http'
 
 /**
  * Khu vực học tập của sinh viên đã đăng ký (backend P0.2b-5: auth:sanctum + role:student; khóa học tìm qua
- * CoursePolicy, học liệu qua CourseDocumentPolicy). Mọi API chỉ ĐỌC – không có API ghi tiến độ ở P0.2.
+ * CoursePolicy, học liệu qua CourseDocumentPolicy).
  *
  *   GET /student/courses/{c}/materials           → { data: Material[] } (theo sort_order; chỉ học liệu được xem:
  *                                                   đang dùng, hoặc ngừng sử dụng SAU thời điểm đăng ký)
  *   GET /student/courses/{c}/materials/{d}       → { data: Material }
  *   GET /student/courses/{c}/materials/{d}/content → { data: Content } | 409 content_not_ready (throttle 60/phút)
  *   GET /student/courses/{c}/quizzes             → { data: Quiz[] } (chỉ quiz đã duyệt; không có câu hỏi/đáp án)
+ *   POST /student/courses/{c}/materials/{d}/completion (P2-3, không body, throttle 30/phút)
+ *        → 201 lần đầu | 200 đã hoàn thành từ trước (giữ completed_at)
+ *          { data: { document_id, is_completed, completed_at, completion_method, counts_toward_progress }, progress }
+ *        | 404 (không được xem) | 422 material_completion_not_supported (video) | 409 enrollment_completed
+ *
+ * Material kèm trạng thái hoàn thành của CHÍNH sinh viên (is_completed, completed_at, counts_toward_progress) – trạng
+ * thái sau khi tải lại trang luôn lấy từ backend.
  *
  * Chưa đăng ký / không đủ quyền / sai khóa học → 404 (backend không tiết lộ nguyên nhân).
  * Không có API tải hay xem file gốc (P0.3) – resource không bao giờ có file_path; các hàm chuẩn hóa bên dưới cũng
@@ -42,7 +51,16 @@ function toMaterial(raw) {
     sortOrder: Number(raw.sort_order) || 0,
     isRetired: raw.is_retired === true,
     hasContent: raw.has_content === true,
+    // P2-3 – trạng thái của enrollment CHÍNH người gọi; thiếu trường → coi là chưa hoàn thành (không đoán)
+    isCompleted: raw.is_completed === true,
+    completedAt: raw.is_completed === true ? (raw.completed_at ?? null) : null,
+    countsTowardProgress: raw.counts_toward_progress === true,
   }
+}
+
+/** Học liệu video hoàn thành theo thời gian xem (P0.3-4) – không có nút tự xác nhận */
+export function canConfirmCompletion(material) {
+  return Boolean(material) && material.materialType !== 'video'
 }
 
 /** StudentCourseQuizResource – chỉ thông tin tóm tắt */
@@ -77,6 +95,32 @@ export async function getCourseMaterial(courseId, documentId) {
 export async function getCourseMaterialContent(courseId, documentId) {
   const { data: body } = await http.get(materialPath(courseId, documentId, '/content'))
   return toExtractedContent(body?.data)
+}
+
+/**
+ * Xác nhận đã hoàn thành học liệu. Chỉ trả về khi server xác nhận (không cập nhật lạc quan).
+ * @returns {Promise<{ completion: { documentId, isCompleted, completedAt, countsTowardProgress }, progress, created }>}
+ */
+export async function completeCourseMaterial(courseId, documentId) {
+  await ensureCsrf()
+  const response = await http.post(materialPath(courseId, documentId, '/completion'))
+  if (response.status !== 201 && response.status !== 200) throw new InvalidResponseError()
+  const raw = response.data?.data
+  if (!raw || String(raw.document_id) !== String(documentId) || raw.is_completed !== true) {
+    throw new InvalidResponseError()
+  }
+  const progress = toProgress(response.data?.progress)
+  if (!progress) throw new InvalidResponseError()
+  return {
+    completion: {
+      documentId: raw.document_id,
+      isCompleted: true,
+      completedAt: raw.completed_at ?? null,
+      countsTowardProgress: raw.counts_toward_progress === true,
+    },
+    progress,
+    created: response.status === 201,
+  }
 }
 
 export async function listCourseQuizzes(courseId) {

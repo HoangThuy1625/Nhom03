@@ -4,17 +4,23 @@ import { RouterLink } from 'vue-router'
 
 import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
+import EnrollmentProgress from '@/components/features/student-courses/EnrollmentProgress.vue'
 import { enrollmentLabel } from '@/config/studentCourses'
+import { isViewableCertificate } from '@/services/studentCertificateService'
 import { formatDateTime } from '@/utils/format'
 
 /**
  * Thẻ khóa học (Stitch "Danh mục khóa học": môn học • trình độ, tiêu đề, mô tả, nút hành động).
- * Chỉ hiển thị trường có trong StudentCourseResource – không có ảnh bìa, giảng viên, đánh giá, số bài/giờ, tiến độ.
+ * Chỉ hiển thị trường có trong StudentCourseResource – không có ảnh bìa, giảng viên, đánh giá, số bài/giờ.
+ * P2-3: khóa học đã đăng ký hiển thị tiến độ học liệu do backend tính (enrollment.progress) – danh mục, Khóa học của
+ * tôi và Tổng quan dùng chung thẻ này nên cùng một số liệu.
  *
  * - Mặc định (danh mục /courses): ngày công bố + nhãn đăng ký.
  * - `showEnrollmentDetails` (Khóa học của tôi): ngày đăng ký, ngày hoàn thành (nếu có) và nhãn
  *   "Ngừng nhận đăng ký mới" khi khóa học đã gỡ công bố (sinh viên đã đăng ký vẫn vào được).
  * - `from`: nguồn điều hướng gửi kèm sang trang chi tiết để nút quay lại về đúng trang (chỉ nhận giá trị đã biết).
+ * - P0.3-3C: enrollment completed có chứng chỉ → nhãn "Đã cấp chứng chỉ" (đã thu hồi → nhãn thu hồi). Cả thẻ là một
+ *   liên kết nên không lồng nút "Xem chứng chỉ" (liên kết lồng nhau không hợp lệ) – nút nằm ở trang chi tiết.
  */
 const props = defineProps({
   course: { type: Object, required: true },
@@ -34,6 +40,12 @@ const detailRoute = computed(() => ({
   ...(props.from ? { query: { from: props.from } } : {}),
 }))
 const stoppedEnrolling = computed(() => props.showEnrollmentDetails && !props.course.isPublished)
+const certificateState = computed(() => {
+  const enrollment = props.course.enrollment
+  if (enrollment?.status !== 'completed' || !enrollment.certificate) return null
+  if (isViewableCertificate(enrollment.certificate)) return 'issued'
+  return enrollment.certificate.status === 'revoked' ? 'revoked' : null
+})
 </script>
 
 <template>
@@ -55,12 +67,31 @@ const stoppedEnrolling = computed(() => props.showEnrollmentDetails && !props.co
     <StatusChip v-if="stoppedEnrolling" tone="warning" icon="block" class="self-start">
       Ngừng nhận đăng ký mới
     </StatusChip>
+    <StatusChip
+      v-if="certificateState === 'issued'"
+      tone="success"
+      icon="workspace_premium"
+      class="self-start"
+      data-testid="card-certificate"
+    >
+      Đã cấp chứng chỉ
+    </StatusChip>
+    <StatusChip
+      v-else-if="certificateState === 'revoked'"
+      tone="danger"
+      icon="block"
+      class="self-start"
+      data-testid="card-certificate"
+    >
+      Chứng chỉ đã thu hồi
+    </StatusChip>
     <p
       v-if="course.description"
       class="line-clamp-3 font-body-sm text-body-sm text-on-surface-variant"
     >
       {{ course.description }}
     </p>
+    <EnrollmentProgress v-if="course.enrollment?.progress" :progress="course.enrollment.progress" />
     <div
       class="mt-auto flex flex-wrap items-center justify-between gap-space-sm pt-space-sm font-body-sm text-body-sm text-on-surface-variant"
     >

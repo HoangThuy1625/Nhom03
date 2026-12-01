@@ -9,7 +9,7 @@ const props = defineProps({
   tone: {
     type: String,
     default: 'secondary',
-    validator: (value) => ['secondary', 'tertiary', 'error'].includes(value),
+    validator: (value) => ['secondary', 'tertiary', 'error', 'cobalt'].includes(value),
   },
   size: {
     type: String,
@@ -24,6 +24,8 @@ const toneClasses = {
   secondary: 'bg-secondary',
   tertiary: 'bg-on-tertiary-container',
   error: 'bg-error',
+  // Thanh tiến độ học liệu (DESIGN.md "Progress Footnote": Cobalt Blue #2563EB, cao 6px = size sm)
+  cobalt: 'bg-[#2563EB]',
 }
 </script>
 

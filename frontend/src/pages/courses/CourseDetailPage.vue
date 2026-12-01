@@ -10,7 +10,9 @@ import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import BaseTabs from '@/components/base/BaseTabs.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
+import CertificateStatusNotice from '@/components/features/certificates/CertificateStatusNotice.vue'
 import EnrollButton from '@/components/features/student-courses/EnrollButton.vue'
+import EnrollmentProgress from '@/components/features/student-courses/EnrollmentProgress.vue'
 import StudentMaterialList from '@/components/features/student-courses/StudentMaterialList.vue'
 import StudentQuizList from '@/components/features/student-courses/StudentQuizList.vue'
 import { enrollmentLabel, pickCourseSource } from '@/config/studentCourses'
@@ -223,6 +225,9 @@ function formatScore(value) {
         </div>
       </header>
 
+      <!-- P0.3-3C: chỉ khi backend đã đặt completed; nút "Xem chứng chỉ" chỉ với chứng chỉ đang hiệu lực -->
+      <CertificateStatusNotice :enrollment="enrollment" />
+
       <BaseAlert v-if="successMessage" tone="success">{{ successMessage }}</BaseAlert>
       <BaseAlert v-if="unavailableMessage" tone="warning" title="Không thể đăng ký">
         {{ unavailableMessage }}
@@ -273,6 +278,7 @@ function formatScore(value) {
               <dd class="text-on-surface">{{ formatDateTime(enrollment.completedAt) }}</dd>
             </div>
           </dl>
+          <EnrollmentProgress :progress="enrollment.progress" />
           <p
             v-if="enrollment.status === 'completed'"
             class="font-body-sm text-body-sm text-on-surface-variant"

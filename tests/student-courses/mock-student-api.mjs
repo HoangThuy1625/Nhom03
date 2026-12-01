@@ -1,6 +1,12 @@
 // BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4 (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
 // không phải code production. S5.4d mô phỏng StudentQuizController, StudentQuizSubmissionController, SubmitQuizRequest,
 // QuizSubmissionService (tra token → replay 200 / 409 → 404 / 422 → 201) và QuizGrader.
+// P2-3 (S6) mô phỏng EnrollmentProgressCalculator (công thức C1 + mốc progress_scope_link_id), khối `progress` của
+// StudentEnrollmentResource, trạng thái hoàn thành trong StudentCourseMaterialResource và
+// StudentMaterialCompletionController (404 → 422 video → 409 enrollment completed → 200 đã xong / 201).
+// P0.3-3C (S7) mô phỏng StudentCertificateController (index: chỉ issued của người gọi; show: của người khác → 404),
+// StudentCertificateResource, tóm tắt `certificate` trong StudentEnrollmentResource và – chỉ với khóa học của fixture
+// S7 (autoIssue) – CertificateIssuer chạy sau bài official / xác nhận học liệu.
 // Mô phỏng hợp đồng P0.2b-5 đọc từ backend: StudentCourseController (index/show/enroll/myCourses), StudentCourseResource,
 // StudentEnrollmentResource, ListStudentCoursesRequest, EnsureUserHasRole, CoursePolicy (404 khi không được xem).
 // Vai trò lấy từ cookie mock_role (student | admin); không có cookie → 401.
@@ -15,7 +21,7 @@ const student = { id: 2, full_name: 'Sinh viên Thử', email: 'sv@example.com',
 const admin = { id: 1, full_name: 'Quản trị viên Thử', email: 'admin@example.com', role: 'admin' }
 
 let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes, documents
-let quizQuestions, submissions, nextSubmissionId
+let quizQuestions, submissions, nextSubmissionId, completions, certificates, nextCertificateId
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -75,6 +81,14 @@ function reset() {
     { id: 51, course_id: 2, title: 'Quiz ôn tập', question_count: 5, is_required: false, sort_order: 1, review_status: 'approved' },
     { id: 52, course_id: 2, title: 'Quiz chờ duyệt', question_count: 8, is_required: false, sort_order: 3, review_status: 'pending' },
   ]
+  // P2-3 – mã liên kết course_documents (link_id) theo thứ tự thêm vào khóa học; mốc của enrollment = link_id lớn nhất
+  // của khóa học lúc đăng ký (StudentEnrollmentService). Dữ liệu S1–S5 giữ nguyên: mốc bao trùm mọi học liệu sẵn có.
+  materials.forEach((m, index) => { m.link_id = index + 1; m.material_type = 'document' })
+  for (const e of enrollments) e.progress_scope_link_id = maxLinkId(e.course_id)
+  completions = new Map() // `${enrollmentId}:${documentId}` → { completed_at }
+  // completion: chế độ mặc định của POST xác nhận; completionQueue: chế độ dùng lần lượt; completionDelayMs: trễ TRƯỚC
+  // khi xử lý (normal | network | unreachable | {status, body})
+  Object.assign(control, { completion: 'normal', completionQueue: [], completionDelayMs: 0 })
   // S5.4d – đề quiz (questions theo id tăng dần) và bài nộp (submissions + snapshot câu trả lời) trong bộ nhớ.
   //   Đáp án đúng xoay vòng A, B, C, D; câu 1 của quiz 51 có nội dung dạng HTML để kiểm tra hiển thị an toàn.
   const KEYS = ['A', 'B', 'C', 'D']
@@ -111,8 +125,120 @@ function reset() {
   Object.assign(control, { documentDetail: 'normal', extract: 'normal', extractDelayMs: 0, extractHang: false, documentContent: 'normal' })
   // S4 phần 2 – GET /api/documents (Dashboard): chế độ phản hồi + trễ
   Object.assign(control, { documents: 'normal', documentsDelayMs: 0 })
+  // P0.3-3C – chứng chỉ (rỗng cho tới khi kịch bản bật certificateFixture); chế độ phản hồi danh sách / chi tiết
+  certificates = []
+  nextCertificateId = 7100
+  Object.assign(control, { certificates: 'normal', certificatesDelayMs: 0, certificateDetail: 'normal', certificateFailById: {} })
   log = []
 }
+function maxLinkId(courseId) {
+  return materials.filter((m) => m.course_id === courseId).reduce((max, m) => Math.max(max, m.link_id ?? 0), 0)
+}
+
+/**
+ * Fixture S6 (P2-3) – chỉ tạo khi kịch bản yêu cầu (không ảnh hưởng S1–S5):
+ *   khóa 8, enrollment 950 (đăng ký iso(1000)), mốc = link 23:
+ *     801 (link 20) đang dùng · 802 (21) đang dùng · 803 (22) VIDEO · 804 (23) ngừng sử dụng SAU khi đăng ký
+ *     805 (30) thêm SAU khi đăng ký (ngoài mốc)
+ *   khóa 9, enrollment 951: học liệu duy nhất ngừng sử dụng TRƯỚC khi đăng ký → không có học liệu tính tiến độ (percent null)
+ */
+function seedProgressFixture() {
+  const enrolledAt = iso(1000)
+  materials.push(
+    { id: 801, link_id: 20, course_id: 8, title: 'P1 – Giới thiệu', file_type: 'pdf', file_size: 1000, sort_order: 1, retired_at: null, content: 'Nội dung P1.', material_type: 'document' },
+    { id: 802, link_id: 21, course_id: 8, title: 'P2 – Bài học chính', file_type: 'docx', file_size: 2000, sort_order: 2, retired_at: null, content: 'Nội dung P2.', material_type: 'document' },
+    { id: 803, link_id: 22, course_id: 8, title: 'P3 – Video bài giảng', file_type: 'mp4', file_size: 9000, sort_order: 3, retired_at: null, content: null, material_type: 'video' },
+    { id: 804, link_id: 23, course_id: 8, title: 'P4 – Bản cũ (đã ngừng sử dụng)', file_type: 'pdf', file_size: 1000, sort_order: 4, retired_at: iso(10), content: 'Nội dung P4.', material_type: 'document' },
+    { id: 805, link_id: 30, course_id: 8, title: 'P5 – Bổ sung sau khi đăng ký', file_type: 'txt', file_size: 500, sort_order: 5, retired_at: null, content: 'Nội dung P5.', material_type: 'document' },
+    { id: 901, link_id: 40, course_id: 9, title: 'Học liệu đã ngừng trước khi đăng ký', file_type: 'pdf', file_size: 1000, sort_order: 1, retired_at: iso(2000), content: 'KHÔNG ĐƯỢC XEM', material_type: 'document' },
+  )
+  enrollments.push(
+    { id: 950, user_id: student.id, course_id: 8, status: 'in_progress', enrolled_at: enrolledAt, completed_at: null, progress_scope_link_id: 23 },
+    { id: 951, user_id: student.id, course_id: 9, status: 'in_progress', enrolled_at: enrolledAt, completed_at: null, progress_scope_link_id: 40 },
+  )
+}
+
+/**
+ * Fixture S7 (P0.3-3C) – chỉ tạo khi kịch bản yêu cầu (không ảnh hưởng S1–S6):
+ *   khóa 10, enrollment 960 completed + chứng chỉ 7001 issued (tên khóa học snapshot khác tên hiện tại)
+ *   khóa 11, enrollment 961 completed + chứng chỉ 7002 revoked
+ *   khóa 3,  enrollment 903 của sinh viên khác + chứng chỉ 7003 (sinh viên thử mở → 404)
+ *   khóa 12, enrollment 962 in_progress: học liệu 1201 đã hoàn thành, quiz bắt buộc 60 chưa làm → nộp đạt ≥ 70 thì cấp
+ *   khóa 13, enrollment 963 in_progress: quiz bắt buộc 61 đã đạt 90, học liệu 1301 chưa xác nhận → xác nhận thì cấp
+ *   khóa 14, enrollment 964 in_progress: học liệu 100% nhưng thiếu quiz bắt buộc → KHÔNG hoàn thành (không suy từ 100%)
+ */
+function seedCertificateFixture() {
+  const enrolledAt = iso(3000)
+  for (const [courseId, title] of [[12, 'Khóa học sắp hoàn thành bằng quiz'], [13, 'Khóa học sắp hoàn thành bằng học liệu'], [14, 'Khóa học đủ học liệu, thiếu quiz']]) {
+    courses.get(courseId).title = title
+    courses.get(courseId).autoIssue = true
+  }
+  materials.push(
+    { id: 1001, link_id: 50, course_id: 10, title: 'Học liệu khóa đã hoàn thành', file_type: 'pdf', file_size: 1000, sort_order: 1, retired_at: null, content: 'Ôn tập.', material_type: 'document' },
+    { id: 1201, link_id: 51, course_id: 12, title: 'Học liệu Q1', file_type: 'pdf', file_size: 1000, sort_order: 1, retired_at: null, content: 'Nội dung Q1.', material_type: 'document' },
+    { id: 1301, link_id: 52, course_id: 13, title: 'Học liệu M1', file_type: 'txt', file_size: 1000, sort_order: 1, retired_at: null, content: 'Nội dung M1.', material_type: 'document' },
+    { id: 1401, link_id: 53, course_id: 14, title: 'Học liệu duy nhất', file_type: 'txt', file_size: 1000, sort_order: 1, retired_at: null, content: 'Nội dung.', material_type: 'document' },
+  )
+  const enrollment = (id, courseId, status) => ({ id, user_id: student.id, course_id: courseId, status, enrolled_at: enrolledAt, completed_at: status === 'completed' ? iso(500) : null, progress_scope_link_id: maxLinkId(courseId) })
+  enrollments.push(enrollment(960, 10, 'completed'), enrollment(961, 11, 'completed'), enrollment(962, 12, 'in_progress'), enrollment(963, 13, 'in_progress'), enrollment(964, 14, 'in_progress'))
+  completions.set('962:1201', { completed_at: iso(60) })
+  completions.set('964:1401', { completed_at: iso(60) })
+  quizzes.push(
+    { id: 60, course_id: 12, title: 'Quiz cuối khóa', question_count: 5, is_required: true, sort_order: 1, review_status: 'approved' },
+    { id: 61, course_id: 13, title: 'Quiz đã đạt', question_count: 5, is_required: true, sort_order: 1, review_status: 'approved' },
+    { id: 62, course_id: 14, title: 'Quiz chưa làm', question_count: 5, is_required: true, sort_order: 1, review_status: 'approved' },
+  )
+  const KEYS = ['A', 'B', 'C', 'D']
+  for (const quizId of [60, 61, 62]) {
+    quizQuestions[quizId] = Array.from({ length: 5 }, (_, i) => ({ id: quizId * 100 + i + 1, content: `Câu ${i + 1} của quiz ${quizId}?`, choices: KEYS.map((key) => ({ key, text: `Phương án ${key}` })), correct: KEYS[i % 4], explanation: `Đáp án đúng là ${KEYS[i % 4]}.` }))
+  }
+  submissions.push({ id: nextSubmissionId++, user_id: student.id, course_id: 13, quiz_id: 61, token: '00000000-0000-4000-8000-000000000061', attempt_type: 'official', score: '90.00', correct_count: 4, question_count: 5, time_spent_seconds: 60, submitted_at: iso(30), answers: [] })
+  const certificate = (id, userId, enrollmentId, courseId, status, extra = {}) => ({ id, user_id: userId, enrollment_id: enrollmentId, course_id: courseId, certificate_code: `EDUAI-2026-${String(id).padStart(8, 'C')}`, status, course_title: `Khóa học mẫu ${courseId} (tên lúc cấp)`, student_name: student.full_name, final_score: '86.67', learning_material_percent: 100, issued_at: iso(500), revoked_at: status === 'revoked' ? iso(100) : null, ...extra })
+  certificates.push(
+    certificate(7001, student.id, 960, 10, 'issued', { certificate_code: 'EDUAI-2026-AB12CD34' }),
+    certificate(7002, student.id, 961, 11, 'revoked'),
+    certificate(7003, 99, 903, 3, 'issued', { student_name: 'Sinh viên khác' }),
+  )
+}
+
+const certificateOf = (e) => certificates.find((c) => c.enrollment_id === e.id) ?? null
+/** StudentCertificateResource::summary */
+const certificateSummary = (c) => c && { id: c.id, status: c.status, issued_at: c.issued_at, revoked_at: c.revoked_at }
+/** StudentCertificateResource – chứng chỉ revoked không có nội dung in được */
+const certificateResource = (c) => ({ id: c.id, course_id: c.course_id, certificate_code: c.certificate_code, status: c.status, course_title: c.course_title, student_name: c.status === 'issued' ? c.student_name : null, final_score: c.status === 'issued' ? c.final_score : null, learning_material_percent: c.status === 'issued' ? c.learning_material_percent : null, issued_at: c.issued_at, revoked_at: c.revoked_at })
+/**
+ * CertificateIssuer (rút gọn, chỉ khóa học autoIssue của fixture S7): in_progress, chưa có chứng chỉ, học liệu 100% và
+ * mọi quiz bắt buộc có bài official ≥ 70 → tạo chứng chỉ + enrollment completed.
+ */
+function maybeIssue(e) {
+  const course = courses.get(e.course_id)
+  if (!course?.autoIssue || e.status !== 'in_progress' || certificateOf(e)) return
+  const required = quizzes.filter((q) => q.course_id === e.course_id && q.is_required && q.review_status === 'approved')
+  const best = (quizId) => Math.max(-1, ...submissions.filter((s) => s.user_id === e.user_id && s.course_id === e.course_id && s.quiz_id === quizId && s.attempt_type === 'official').map((s) => Number(s.score)))
+  const scores = required.map((q) => best(q.id))
+  if (progressOf(e).percent !== 100 || required.length === 0 || scores.some((s) => s < 0)) return
+  const finalScore = scores.reduce((a, b) => a + b, 0) / scores.length
+  if (finalScore < 70) return
+  const now = new Date().toISOString()
+  const id = nextCertificateId++
+  certificates.push({ id, user_id: e.user_id, enrollment_id: e.id, course_id: e.course_id, certificate_code: `EDUAI-2026-NEW${String(id).padStart(5, '0')}`, status: 'issued', course_title: course.title, student_name: student.full_name, final_score: finalScore.toFixed(2), learning_material_percent: 100, issued_at: now, revoked_at: null })
+  e.status = 'completed'
+  e.completed_at = now
+}
+
+/** CourseDocumentPolicy::view cho enrollment e (retired_at IS NULL OR enrolled_at < retired_at) */
+const canSeeFor = (e, m) => m.course_id === e.course_id && (m.retired_at === null || e.enrolled_at < m.retired_at)
+const completionOf = (e, m) => completions.get(`${e.id}:${m.id}`) ?? null
+/** C1: liên kết thuộc mẫu số khi trong mốc VÀ (đang dùng HOẶC đã hoàn thành) – chỉ xét liên kết e được xem */
+const countsFor = (e, m) => m.link_id <= e.progress_scope_link_id && (m.retired_at === null || completionOf(e, m) !== null)
+/** EnrollmentProgressCalculator */
+function progressOf(e) {
+  const scoped = materials.filter((m) => canSeeFor(e, m) && countsFor(e, m))
+  const total = scoped.length
+  const done = scoped.filter((m) => completionOf(e, m) !== null).length
+  return { completed_count: done, total_count: total, percent: total === 0 ? null : Math.floor((done * 100) / total) }
+}
+
 reset()
 
 function send(res, status, body, cookies = []) {
@@ -130,7 +256,7 @@ const cookiesOf = (h = '') => Object.fromEntries(h.split(';').filter(Boolean).ma
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const own = (courseId) => enrollments.find((e) => e.user_id === student.id && e.course_id === courseId) ?? null
 const requirementResource = (r) => r && { min_final_score: r.min_final_score, required_learning_material_percent: r.required_learning_material_percent, video_watch_threshold_percent: r.video_watch_threshold_percent, updated_at: r.updated_at }
-const enrollmentResource = (e, withCourse = false) => ({ id: e.id, course_id: e.course_id, status: e.status, enrolled_at: e.enrolled_at, completed_at: e.completed_at, ...(withCourse ? { course: courseResource(courses.get(e.course_id), false) } : {}) })
+const enrollmentResource = (e, withCourse = false) => ({ id: e.id, course_id: e.course_id, status: e.status, enrolled_at: e.enrolled_at, completed_at: e.completed_at, ...(withCourse ? { course: courseResource(courses.get(e.course_id), false) } : {}), progress: progressOf(e), certificate: certificateSummary(certificateOf(e)) })
 function courseResource(c, withEnrollment = true) {
   const r = { id: c.id, title: c.title, description: c.description, subject: c.subject, level: c.level, is_published: c.published, published_at: c.published_at, completion_requirement: requirementResource(c.requirement) }
   if (withEnrollment) { const e = own(c.id); r.enrollment = e ? enrollmentResource(e) : null }
@@ -162,19 +288,23 @@ createServer(async (req, res) => {
   if (url.pathname === '/__reset') { reset(); return send(res, 200, { ok: true }) }
   // S5.4d – bài nộp đã lưu (không kèm snapshot) để kiểm thử xác nhận không có bài trùng
   if (url.pathname === '/__submissions') return send(res, 200, submissions.map((s) => ({ id: s.id, token: s.token, course_id: s.course_id, quiz_id: s.quiz_id, attempt_type: s.attempt_type, time_spent_seconds: s.time_spent_seconds })))
+  // P2-3 – trạng thái hoàn thành đã lưu, để kiểm thử xác nhận không có bản ghi trùng
+  if (url.pathname === '/__completions') return send(res, 200, [...completions.entries()].map(([key, value]) => ({ key, ...value })))
   if (url.pathname === '/__control') {
     const patch = raw ? JSON.parse(raw) : {}
-    if (patch.preEnroll) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: patch.preEnroll, status: 'in_progress', enrolled_at: iso(1), completed_at: null })
+    if (patch.preEnroll) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: patch.preEnroll, status: 'in_progress', enrolled_at: iso(1), completed_at: null, progress_scope_link_id: maxLinkId(patch.preEnroll) })
+    if (patch.progressFixture) seedProgressFixture()
+    if (patch.certificateFixture) seedCertificateFixture()
     if (patch.unpublish) courses.get(patch.unpublish).published = false
     // S2: đăng ký thêm cho sinh viên thử vào n khóa học đã công bố chưa đăng ký; cùng enrolled_at (cũ hơn dữ liệu sẵn có)
     // để kiểm tra phân trang và thứ tự phụ theo id giảm dần
     if (patch.seedEnrollments) {
       const seedAt = iso(20000)
       const targets = [...courses.values()].filter((c) => c.published && !own(c.id)).slice(0, patch.seedEnrollments)
-      for (const c of targets) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: c.id, status: 'in_progress', enrolled_at: seedAt, completed_at: null })
+      for (const c of targets) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: c.id, status: 'in_progress', enrolled_at: seedAt, completed_at: null, progress_scope_link_id: maxLinkId(c.id) })
     }
     if (patch.completeEnrollmentFor) { const e = own(patch.completeEnrollmentFor); if (e) { e.status = 'completed'; e.completed_at = iso(1) } }
-    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments; delete patch.completeEnrollmentFor
+    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments; delete patch.completeEnrollmentFor; delete patch.progressFixture; delete patch.certificateFixture
     Object.assign(control, patch)
     return send(res, 200, control)
   }
@@ -264,6 +394,25 @@ createServer(async (req, res) => {
     const last = Math.max(1, Math.ceil(mine.length / per))
     return send(res, 200, { data: mine.slice((page - 1) * per, page * per).map((e) => enrollmentResource(e, true)), links: {}, meta: { current_page: page, last_page: last, per_page: per, total: mine.length } })
   }
+  // ---- P0.3-3C (S7): GET /api/student/certificates[/{id}] (StudentCertificateController) ----
+  const certificateMatch = url.pathname.match(/^\/api\/student\/certificates(?:\/([^/]+))?$/)
+  if (certificateMatch && req.method === 'GET') {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    if (certificateMatch[1] === undefined) {
+      await sleep(control.certificatesDelayMs)
+      if (override(res, control.certificates)) return
+      const mine = control.certificates === 'empty' ? [] : certificates
+        .filter((c) => c.user_id === student.id && c.status === 'issued')
+        .sort((a, b) => b.issued_at.localeCompare(a.issued_at) || b.id - a.id)
+      return send(res, 200, { data: mine.map(certificateResource) })
+    }
+    const certId = /^\d+$/.test(certificateMatch[1]) ? Number(certificateMatch[1]) : null
+    if (override(res, control.certificateDetail) || override(res, control.certificateFailById[certId])) return
+    const found = certificates.find((c) => c.id === certId && c.user_id === student.id)
+    if (!found) return send(res, 404, { message: 'Không tìm thấy chứng chỉ.' })
+    return send(res, 200, { data: certificateResource(found) })
+  }
+
   if (!url.pathname.startsWith('/api/student/courses')) return send(res, 404, { message: 'Not found' })
   if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
 
@@ -306,7 +455,7 @@ createServer(async (req, res) => {
     const existing = own(course.id)
     if (existing) return send(res, 200, { data: enrollmentResource(existing, true) })
     if (!course.published) return send(res, 404, NOT_FOUND)
-    const created = { id: nextEnrollmentId++, user_id: student.id, course_id: course.id, status: 'in_progress', enrolled_at: new Date().toISOString(), completed_at: null }
+    const created = { id: nextEnrollmentId++, user_id: student.id, course_id: course.id, status: 'in_progress', enrolled_at: new Date().toISOString(), completed_at: null, progress_scope_link_id: maxLinkId(course.id) }
     enrollments.push(created)
     return send(res, 201, { data: enrollmentResource(created, true) })
   }
@@ -390,9 +539,35 @@ createServer(async (req, res) => {
       time_spent_seconds: body.time_spent_seconds, submitted_at: new Date().toISOString(), answers: rows,
     }
     submissions.push(stored)
+    if (stored.attempt_type === 'official') maybeIssue(found.enrollment) // sau khi bài nộp đã lưu (P0.3-3B)
     // Server đã lưu bài nhưng client không nhận được phản hồi
     if (mode === 'store_then_unreachable') return unreachable()
     return send(res, 201, { data: resource(stored) })
+  }
+
+  // ---- P2-3 (S6): POST /api/student/courses/{c}/materials/{d}/completion (StudentMaterialCompletionController) ----
+  if (parts.length === 4 && parts[1] === 'materials' && parts[3] === 'completion' && req.method === 'POST') {
+    if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+    await sleep(control.completionDelayMs)
+    const mode = control.completionQueue.length ? control.completionQueue.shift() : control.completion
+    if (mode === 'unreachable') { res.writeHead(504, { 'Content-Type': 'text/plain' }); return res.end('Gateway Timeout') }
+    if (override(res, mode)) return
+    if (!visible(course)) return send(res, 404, NOT_FOUND)
+    const enrollment = own(course.id)
+    const docId = /^\d+$/.test(parts[2] ?? '') ? Number(parts[2]) : null
+    const material = enrollment ? materials.find((m) => m.id === docId && canSeeFor(enrollment, m)) : null
+    if (!material) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
+    if (material.material_type === 'video') return send(res, 422, { message: 'Học liệu video được ghi nhận hoàn thành theo thời gian xem, không thể tự xác nhận.', code: 'material_completion_not_supported' })
+    if (enrollment.status === 'completed') return send(res, 409, { message: 'Bạn đã hoàn thành khóa học nên tiến độ học liệu không còn thay đổi.', code: 'enrollment_completed' })
+    const existing = completionOf(enrollment, material)
+    if (!existing) completions.set(`${enrollment.id}:${material.id}`, { completed_at: new Date().toISOString() })
+    const saved = completionOf(enrollment, material)
+    const progressAfter = progressOf(enrollment)
+    maybeIssue(enrollment) // sau khi tiến độ đã lưu (P0.3-3B); phản hồi không đổi contract
+    return send(res, existing ? 200 : 201, {
+      data: { document_id: material.id, is_completed: true, completed_at: saved.completed_at, completion_method: 'student_confirmation', counts_toward_progress: countsFor(enrollment, material) },
+      progress: progressAfter,
+    })
   }
 
   // ---- S3: học liệu và quiz (StudentCourseMaterialController, StudentCourseController::quizzes) ----
@@ -408,8 +583,8 @@ createServer(async (req, res) => {
       return send(res, 200, { data: list.sort((a, b) => a.sort_order - b.sort_order || a.id - b.id).map((q) => ({ id: q.id, title: q.title, question_count: q.question_count, is_required: q.is_required, sort_order: q.sort_order })) })
     }
     if (!enrollment) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
-    const canSee = (m) => m.course_id === course.id && (m.retired_at === null || enrollment.enrolled_at < m.retired_at)
-    const resource = (m) => ({ id: m.id, course_id: m.course_id, title: m.title, material_type: 'document', original_name: `${m.title}.${m.file_type}`, mime_type: 'application/octet-stream', file_type: m.file_type, file_size: m.file_size, sort_order: m.sort_order, is_retired: m.retired_at !== null, has_content: m.content !== null, ...(control.injectFilePath ? { file_path: `course-materials/${m.course_id}/secret-${m.id}.${m.file_type}` } : {}) })
+    const canSee = (m) => canSeeFor(enrollment, m)
+    const resource = (m) => ({ id: m.id, course_id: m.course_id, title: m.title, material_type: m.material_type ?? 'document', original_name: `${m.title}.${m.file_type}`, mime_type: 'application/octet-stream', file_type: m.file_type, file_size: m.file_size, sort_order: m.sort_order, is_retired: m.retired_at !== null, has_content: m.content !== null, ...(control.injectFilePath ? { file_path: `course-materials/${m.course_id}/secret-${m.id}.${m.file_type}` } : {}), is_completed: completionOf(enrollment, m) !== null, completed_at: completionOf(enrollment, m)?.completed_at ?? null, counts_toward_progress: countsFor(enrollment, m) })
     if (parts.length === 2) {
       await sleep(control.materialsDelayMs)
       if (override(res, control.materials)) return

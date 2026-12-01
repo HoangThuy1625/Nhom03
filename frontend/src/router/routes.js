@@ -90,6 +90,20 @@ const appRoutes = [
     component: () => import('@/pages/courses/MyCoursesPage.vue'),
     meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Khóa học của tôi' },
   },
+  // P0.3-3C – chứng chỉ của chính sinh viên (API /student/certificates; backend kiểm tra role:student + CertificatePolicy)
+  {
+    path: '/certificates',
+    name: 'certificates',
+    component: () => import('@/pages/certificates/MyCertificatesPage.vue'),
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Chứng chỉ của tôi' },
+  },
+  {
+    path: '/certificates/:id(\\d+)',
+    name: 'certificate-view',
+    component: () => import('@/pages/certificates/CertificateViewPage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Chứng chỉ' },
+  },
   {
     path: '/subjects',
     name: 'subjects',

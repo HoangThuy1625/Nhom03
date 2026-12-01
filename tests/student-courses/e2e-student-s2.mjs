@@ -56,6 +56,8 @@ const has = (s) => `(document.querySelector('main')?.innerText ?? '').includes($
 const clickText = (selector, label) => js(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.innerText.trim().includes(${JSON.stringify(label)}) && !e.disabled); if (!el) return false; el.click(); return true })()`)
 const cardTitles = () => js(`[...document.querySelectorAll('main ul > li h2')].map((h) => h.innerText.trim())`)
 const cardTexts = () => js(`[...document.querySelectorAll('main ul > li')].map((li) => li.innerText)`)
+// P2-3: văn bản thẻ KHÔNG gồm khối tiến độ thật của API (data-testid="enrollment-progress")
+const cardTextsWithoutProgress = () => js(`[...document.querySelectorAll('main ul > li')].map((li) => { const c = li.cloneNode(true); c.querySelectorAll('[data-testid="enrollment-progress"]').forEach((n) => n.remove()); return c.textContent })`)
 const isMine = (l) => l.method === 'GET' && l.path === '/api/student/my-courses'
 const calls = async (since, filter) => (await apiLog()).filter((l) => l.at >= since && filter(l))
 const navLinks = () => js(`[...document.querySelector('nav[aria-label="Điều hướng ứng dụng"]').querySelectorAll('a')].map((a) => ({ path: new URL(a.href).pathname, text: a.innerText.trim(), current: a.getAttribute('aria-current') }))`)
@@ -105,7 +107,10 @@ try {
   // StatusChip in hoa bằng CSS (innerText trả chữ in hoa) → so sánh không phân biệt hoa thường
   const stopped = (t) => t.toLowerCase().includes('ngừng nhận đăng ký mới')
   await check('12. Khóa đã gỡ công bố có nhãn "Ngừng nhận đăng ký mới" (chỉ thẻ đó)', stopped(texts[1]) && !stopped(texts[0]) && !stopped(texts[2]))
-  await check('Không hiển thị ngày công bố, tiến độ, ảnh bìa, giảng viên', texts.every((t) => !t.includes('Công bố') && !/Tiến độ|Giảng viên|%/.test(t)) && (await js(`document.querySelectorAll('main ul img').length`)) === 0)
+  await check('Không hiển thị ngày công bố, tiến độ ngoài khối backend, ảnh bìa, giảng viên', (await cardTextsWithoutProgress()).every((t) => !t.includes('Công bố') && !/Tiến độ|Giảng viên|%/.test(t)) && (await js(`document.querySelectorAll('main ul img').length`)) === 0)
+  // P2-3: mỗi thẻ có khối tiến độ đúng số liệu API (mock: khóa 2 → 0/4, khóa 20 → 0/1, khóa 7 → 0/1)
+  const progressTexts = await js(`[...document.querySelectorAll('main ul > li')].map((li) => li.querySelector('[data-testid="enrollment-progress"]')?.textContent.replace(/\\s+/g, ' ').trim() ?? null)`)
+  await check('P2-3. Thẻ hiển thị tiến độ học liệu từ API (0/4, 0/1, 0/1)', progressTexts.length === 3 && ['0/4', '0/1', '0/1'].every((n, i) => progressTexts[i]?.includes(`${n} học liệu đã hoàn thành`)), JSON.stringify(progressTexts))
   const firstCalls = await calls(t0, isMine)
   await check('14–15. Request chỉ gửi page & per_page (không q, subject)', firstCalls.length === 1 && firstCalls[0].query === '?page=1&per_page=12', firstCalls.map((c) => c.query).join(','))
   await check('Không gọi API danh mục hay chi tiết khi tải /my-courses', (await calls(t0, (l) => l.path.startsWith('/api/student/courses'))).length === 0)

@@ -297,7 +297,8 @@ try {
   // ---- G. Không có dữ liệu giả ----
   await go('/dashboard')
   await waitFor(ready)
-  body = await main()
+  // P2-3: tiến độ học liệu là dữ liệu THẬT của API (khối data-testid="enrollment-progress") → loại khỏi phép kiểm tra
+  body = await js(`(() => { const c = document.querySelector('main').cloneNode(true); c.querySelectorAll('[data-testid="enrollment-progress"]').forEach((n) => n.remove()); return c.textContent })()`)
   await check('G1. Không có tiến độ %, số bài, chuỗi ngày, mục tiêu, điểm, giờ học, gợi ý AI', !/\d+\s*%|tiến độ|bài học|chuỗi|streak|mục tiêu|điểm|giờ học|gợi ý|\bAI\b/i.test(body), body.match(/\d+\s*%|tiến độ|bài học|chuỗi|streak|mục tiêu|điểm|giờ học|gợi ý|\bAI\b/i)?.[0])
 
   // ---- H. Responsive, console ----
