@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Lượt đăng ký khóa học (migration 2026_11_20_000008; UNIQUE(user_id, course_id)).
@@ -77,5 +78,13 @@ class Enrollment extends Model
     public function submissions(): HasMany
     {
         return $this->hasMany(Submission::class);
+    }
+
+    /**
+     * Chứng chỉ của lượt đăng ký (tối đa một – UNIQUE certificates.enrollment_id; P0.3-3B).
+     */
+    public function certificate(): HasOne
+    {
+        return $this->hasOne(Certificate::class);
     }
 }

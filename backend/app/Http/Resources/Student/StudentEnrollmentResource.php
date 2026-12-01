@@ -29,6 +29,11 @@ class StudentEnrollmentResource extends JsonResource
                 $this->resource->relationLoaded(EnrollmentProgressCalculator::PRELOADED),
                 fn () => $this->resource->getRelation(EnrollmentProgressCalculator::PRELOADED),
             ),
+            // P0.3-3C: { id, status, issued_at, revoked_at } | null – chỉ khi controller đã eager load `certificate`
+            // (không tự truy vấn). status 'revoked' không được hiển thị như chứng chỉ còn hiệu lực.
+            'certificate' => $this->whenLoaded('certificate', fn () => $this->certificate
+                ? StudentCertificateResource::summary($this->certificate)
+                : null),
         ];
     }
 }

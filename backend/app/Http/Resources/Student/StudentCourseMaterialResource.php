@@ -15,6 +15,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class StudentCourseMaterialResource extends JsonResource
 {
+    /**
+     * Khóa lưu { is_completed, completed_at, counts_toward_progress } trên model (setRelation – chỉ trong bộ nhớ).
+     */
+    public const COMPLETION = 'completion';
+
     public function toArray(Request $request): array
     {
         /** @var Document $document */
@@ -32,6 +37,10 @@ class StudentCourseMaterialResource extends JsonResource
             'sort_order' => $this->sort_order,
             'is_retired' => $this->isRetired(),
             'has_content' => $document->contentState() === Document::CONTENT_TEXT,
+            // P2-3: trạng thái hoàn thành của enrollment CHÍNH người gọi – chỉ khi controller đã nạp theo lô
+            // (StudentCourseMaterialController::withCompletion); chưa nạp → bỏ các khóa này, không tự truy vấn.
+            $this->mergeWhen($this->resource->relationLoaded(self::COMPLETION),
+                fn () => $this->resource->getRelation(self::COMPLETION)),
         ];
     }
 }

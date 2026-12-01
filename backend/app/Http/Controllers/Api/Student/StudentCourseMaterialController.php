@@ -12,7 +12,9 @@ use App\Models\Course;
 use App\Models\CourseDocument;
 use App\Models\Document;
 use App\Models\Enrollment;
+use App\Models\EnrollmentDocumentProgress;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
@@ -40,6 +42,7 @@ class StudentCourseMaterialController extends Controller
         $enrollment = $this->ownEnrollment($request->user(), $found, self::NOT_FOUND);
 
         $links = $this->visibleLinks($found, $enrollment)->orderBy('sort_order')->orderBy('id')->get();
+        $this->withCompletion($links, $enrollment);
 
         return StudentCourseMaterialResource::collection($links);
     }
@@ -49,7 +52,10 @@ class StudentCourseMaterialController extends Controller
      */
     public function show(Request $request, string $course, string $document): StudentCourseMaterialResource
     {
-        return new StudentCourseMaterialResource($this->findMaterial($request, $course, $document));
+        $link = $this->findMaterial($request, $course, $document, $enrollment);
+        $this->withCompletion(new Collection([$link]), $enrollment);
+
+        return new StudentCourseMaterialResource($link);
     }
 
     /**
@@ -66,10 +72,13 @@ class StudentCourseMaterialController extends Controller
         return new DocumentContentResource((string) Document::query()->whereKey($link->document_id)->value('content'));
     }
 
-    private function findMaterial(Request $request, string $course, string $documentId): CourseDocument
+    /**
+     * @param-out Enrollment $enrollment enrollment của chính người gọi (dùng lại, không truy vấn thêm)
+     */
+    private function findMaterial(Request $request, string $course, string $documentId, ?Enrollment &$enrollment = null): CourseDocument
     {
         $found = $this->findVisibleCourse($course);
-        $this->ownEnrollment($request->user(), $found, self::NOT_FOUND);
+        $enrollment = $this->ownEnrollment($request->user(), $found, self::NOT_FOUND);
 
         $id = filter_var(ltrim($documentId, '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $link = $id === false ? null : CourseDocument::query()
@@ -84,6 +93,39 @@ class StudentCourseMaterialController extends Controller
         Gate::authorize('view', $link); // enrollment + scope + chưa xóa mềm + quy tắc retire → 404
 
         return $link;
+    }
+
+    /**
+     * P2-3: gắn trạng thái hoàn thành của enrollment CHÍNH người gọi vào từng liên kết – một truy vấn cho cả danh sách.
+     * Các liên kết ở đây đều đã là liên kết E được xem, tài liệu scope course chưa xóa mềm (visibleLinks / Policy), nên
+     * theo công thức C1 (EnrollmentProgressCalculator) một liên kết thuộc mẫu số D(E) khi: nằm trong mốc
+     * (id ≤ progress_scope_link_id) VÀ (đang dùng HOẶC E đã hoàn thành). Với học liệu đã hoàn thành, giá trị này trùng
+     * MaterialCompletionService::countsTowardProgress (phản hồi của API xác nhận).
+     *
+     * @param  Collection<int, CourseDocument>  $links
+     */
+    private function withCompletion(Collection $links, Enrollment $enrollment): void
+    {
+        if ($links->isEmpty()) {
+            return;
+        }
+
+        $rows = EnrollmentDocumentProgress::query()
+            ->where('enrollment_id', $enrollment->id)
+            ->whereIn('document_id', $links->pluck('document_id')->all())
+            ->get()
+            ->keyBy('document_id');
+
+        foreach ($links as $link) {
+            $row = $rows->get($link->document_id);
+            $completed = $row?->is_completed === true;
+            $link->setRelation(StudentCourseMaterialResource::COMPLETION, [
+                'is_completed' => $completed,
+                'completed_at' => $completed ? $row->completed_at?->toIso8601String() : null,
+                'counts_toward_progress' => $link->id <= $enrollment->progress_scope_link_id
+                    && ($completed || ! $link->isRetired()),
+            ]);
+        }
     }
 
     private function visibleLinks(Course $course, Enrollment $enrollment): Builder

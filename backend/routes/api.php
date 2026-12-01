@@ -9,8 +9,10 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DocumentExtractionController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\Student\StudentCertificateController;
 use App\Http\Controllers\Api\Student\StudentCourseController;
 use App\Http\Controllers\Api\Student\StudentCourseMaterialController;
+use App\Http\Controllers\Api\Student\StudentMaterialCompletionController;
 use App\Http\Controllers\Api\Student\StudentQuizController;
 use App\Http\Controllers\Api\Student\StudentQuizSubmissionController;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +58,11 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('documents')->name('
 Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('student.')->group(function () {
     Route::get('/my-courses', [StudentCourseController::class, 'myCourses'])->name('my-courses');
 
+    // P0.3-3C – chứng chỉ của chính sinh viên (chỉ đọc; CertificatePolicy, không phải của mình → 404)
+    Route::get('/certificates', [StudentCertificateController::class, 'index'])->name('certificates.index');
+    Route::get('/certificates/{certificate}', [StudentCertificateController::class, 'show'])
+        ->whereNumber('certificate')->name('certificates.show');
+
     Route::prefix('courses')->name('courses.')->whereNumber(['course', 'document', 'quiz'])->group(function () {
         Route::get('/', [StudentCourseController::class, 'index'])->name('index');
         Route::get('/{course}', [StudentCourseController::class, 'show'])->name('show');
@@ -71,6 +78,9 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('st
         Route::get('/{course}/materials/{document}', [StudentCourseMaterialController::class, 'show'])->name('materials.show');
         Route::get('/{course}/materials/{document}/content', [StudentCourseMaterialController::class, 'content'])
             ->middleware('throttle:60,1')->name('materials.content');
+        // P2-3 – xác nhận hoàn thành học liệu, idempotent theo (enrollment, document) – MaterialCompletionService
+        Route::post('/{course}/materials/{document}/completion', [StudentMaterialCompletionController::class, 'store'])
+            ->middleware('throttle:30,1')->name('materials.completion.store');
     });
 });
 

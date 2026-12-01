@@ -51,6 +51,11 @@ class CourseRuleException extends RuntimeException
     // AI-MVP – duyệt quiz AI: chỉ quiz đang chờ duyệt mới được duyệt/từ chối
     public const QUIZ_NOT_PENDING = 'course_quiz_not_pending';
 
+    // P2-3 – sinh viên xác nhận hoàn thành học liệu (mục 4.3.2, P3-D5)
+    public const MATERIAL_COMPLETION_NOT_SUPPORTED = 'material_completion_not_supported';
+
+    public const ENROLLMENT_COMPLETED = 'enrollment_completed';
+
     /**
      * @param  list<array{code: string, message: string, quiz_id?: int}>  $failedConditions
      */
@@ -163,6 +168,22 @@ class CourseRuleException extends RuntimeException
     public static function quizNotPending(): self
     {
         return new self(self::QUIZ_NOT_PENDING, 'Quiz này đã được duyệt hoặc từ chối trước đó.', 409);
+    }
+
+    /**
+     * Học liệu video hoàn thành theo thời gian xem (P0.3-4, completion_method = watch_time), không qua xác nhận.
+     */
+    public static function materialCompletionNotSupported(): self
+    {
+        return new self(self::MATERIAL_COMPLETION_NOT_SUPPORTED, 'Học liệu video được ghi nhận hoàn thành theo thời gian xem, không thể tự xác nhận.', 422);
+    }
+
+    /**
+     * Lượt đăng ký đã hoàn thành: không thay đổi tiến độ chính thức (mục 4.7, "Không reset tiến độ chính thức").
+     */
+    public static function enrollmentCompleted(): self
+    {
+        return new self(self::ENROLLMENT_COMPLETED, 'Bạn đã hoàn thành khóa học nên tiến độ học liệu không còn thay đổi.', 409);
     }
 
     public function render(): JsonResponse

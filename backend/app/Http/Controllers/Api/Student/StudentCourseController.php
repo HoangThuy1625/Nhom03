@@ -28,6 +28,7 @@ class StudentCourseController extends Controller
 
     /**
      * P2-3: mọi enrollment trả về đều kèm `progress` tính theo lô (một truy vấn cho cả trang).
+     * P0.3-3C: và kèm tóm tắt `certificate` (eager load – một truy vấn cho cả trang, không N+1).
      */
     public function __construct(private readonly EnrollmentProgressCalculator $progress) {}
 
@@ -38,7 +39,7 @@ class StudentCourseController extends Controller
     {
         $filters = $request->validated();
         $query = Course::query()->published()->with('completionRequirement')
-            ->with(['enrollments' => fn ($q) => $q->where('user_id', $request->user()->id)]);
+            ->with(['enrollments' => fn ($q) => $q->where('user_id', $request->user()->id)->with('certificate')]);
 
         if (filled($filters['q'] ?? null)) {
             $keyword = '%'.addcslashes($filters['q'], '%_\\').'%';
@@ -64,7 +65,7 @@ class StudentCourseController extends Controller
     {
         $found = $this->findVisibleCourse($course)->load([
             'completionRequirement',
-            'enrollments' => fn ($q) => $q->where('user_id', $request->user()->id),
+            'enrollments' => fn ($q) => $q->where('user_id', $request->user()->id)->with('certificate'),
         ]);
         $this->progress->preload($found->enrollments);
 
@@ -79,7 +80,7 @@ class StudentCourseController extends Controller
         $found = $this->findVisibleCourse($course);
 
         [$enrollment, $created] = $service->enroll($request->user(), $found);
-        $this->progress->preload($enrollment->load('course.completionRequirement'));
+        $this->progress->preload($enrollment->load(['course.completionRequirement', 'certificate']));
 
         return (new StudentEnrollmentResource($enrollment))
             ->response()->setStatusCode($created ? 201 : 200);
@@ -91,7 +92,7 @@ class StudentCourseController extends Controller
     public function myCourses(ListStudentCoursesRequest $request): AnonymousResourceCollection
     {
         $page = $request->user()->enrollments()
-            ->with('course.completionRequirement')
+            ->with(['course.completionRequirement', 'certificate'])
             ->latest('enrolled_at')->latest('id')
             ->paginate($request->validated('per_page') ?? ListStudentCoursesRequest::DEFAULT_PER_PAGE)
             ->withQueryString();

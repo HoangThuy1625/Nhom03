@@ -10,6 +10,7 @@ use App\Models\Question;
 use App\Models\Submission;
 use App\Models\SubmissionAnswer;
 use App\Models\User;
+use App\Services\Certificates\CertificateIssuer;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
@@ -32,7 +33,13 @@ use RuntimeException;
  *  5. Ngoài transaction: trùng UNIQUE → đọc lại theo token → replay; lỗi tranh chấp (deadlock/lock wait) đã hết lượt thử
  *     → đọc lại → replay, không thấy → 503 submission_busy. Mọi lỗi khác ném lại nguyên trạng.
  *
- * P0.3-1 chưa gọi CertificateIssuer (P3-D20). Không ghi log token hay câu trả lời.
+ *  6. Chứng chỉ (P0.3-3B, mục 4.7 bước 7 / 4.8): sau khi có kết quả – bài mới 201 hoặc mọi nhánh replay 200 – và
+ *     bài là official, gọi CertificateIssuer trong transaction RIÊNG qua DB::afterCommit (chạy ngay khi không còn
+ *     transaction mở; hoãn tới khi commit nếu có transaction bao ngoài). Lỗi cấp chứng chỉ chỉ ghi log an toàn
+ *     (issueSafely) – không đổi HTTP status, không ảnh hưởng bài nộp đã lưu. Nhánh lỗi (404/409/422/503) không gọi.
+ *     Bài practice (enrollment đã completed) không gọi logic cấp chứng chỉ (mục 4.7).
+ *
+ * Không ghi log token hay câu trả lời.
  */
 class QuizSubmissionService
 {
@@ -42,6 +49,7 @@ class QuizSubmissionService
         private readonly QuizAttemptResolver $resolver,
         private readonly QuizGrader $grader,
         private readonly ConcurrencyErrorDetector $concurrency,
+        private readonly CertificateIssuer $certificates,
     ) {}
 
     /**
@@ -49,6 +57,25 @@ class QuizSubmissionService
      * @return array{Submission, bool} [bài nộp, có vừa tạo mới hay không]
      */
     public function submit(User $student, string $courseId, string $quizId, array $data): array
+    {
+        [$submission, $created] = $this->record($student, $courseId, $quizId, $data);
+
+        if ($submission->attempt_type === AttemptType::Official) {
+            $enrollmentId = (int) $submission->enrollment_id;
+            DB::afterCommit(fn () => $this->certificates->issueSafely($enrollmentId));
+        }
+
+        return [$submission, $created];
+    }
+
+    /**
+     * Ghi nhận bài nộp (bước 1–5) – chỉ trả về sau khi transaction ghi bài đã commit hoặc đã rollback và đọc lại bài
+     * đã commit của request song song.
+     *
+     * @param  array{client_attempt_token: string, time_spent_seconds: int, answers: list<array{question_id: int, selected_answer: ?string}>}  $data
+     * @return array{Submission, bool}
+     */
+    private function record(User $student, string $courseId, string $quizId, array $data): array
     {
         $token = $data['client_attempt_token'];
 
