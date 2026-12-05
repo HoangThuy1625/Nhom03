@@ -2,13 +2,15 @@
 import { computed } from 'vue'
 
 import DashboardCoursesSection from '@/components/features/dashboard/DashboardCoursesSection.vue'
+import DashboardLearningAlerts from '@/components/features/dashboard/DashboardLearningAlerts.vue'
 import DashboardRecentDocuments from '@/components/features/dashboard/DashboardRecentDocuments.vue'
 import { useAuthStore } from '@/stores/auth'
 
 /**
  * Tổng quan sinh viên (S4 phần 2) – bố cục Layout A, chỉ dữ liệu thật: "Khóa học đang học" và "Tài liệu gần đây".
  * Hai khối tự tải song song, có trạng thái tải/rỗng/lỗi/thử lại riêng – một khối lỗi không ảnh hưởng khối còn lại.
- * Không có tiến độ, chuỗi ngày học, mục tiêu, điểm, giờ học hay gợi ý AI (chưa có dữ liệu/API).
+ * Không có chuỗi ngày học, mục tiêu, giờ học hay gợi ý AI (chưa có dữ liệu/API).
+ * LEARNING-ALERTS-3: thêm khối "Cảnh báo học tập" (GET /student/learning-alerts) – tải độc lập như hai khối trên.
  */
 const authStore = useAuthStore()
 const fullName = computed(() => authStore.user?.fullName ?? '')
@@ -24,6 +26,7 @@ const fullName = computed(() => authStore.user?.fullName ?? '')
       </p>
     </header>
 
+    <DashboardLearningAlerts />
     <DashboardCoursesSection />
     <DashboardRecentDocuments />
   </div>

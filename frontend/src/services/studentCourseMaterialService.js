@@ -3,6 +3,7 @@ import { toProgress } from './courseProgress'
 import { ensureCsrf } from './csrf'
 import { toExtractedContent } from './extractedContent'
 import http from './http'
+import { toVideo, toWatchNumbers } from './studentVideoWatchService'
 
 /**
  * Khu vực học tập của sinh viên đã đăng ký (backend P0.2b-5: auth:sanctum + role:student; khóa học tìm qua
@@ -19,7 +20,8 @@ import http from './http'
  *        | 404 (không được xem) | 422 material_completion_not_supported (video) | 409 enrollment_completed
  *
  * Material kèm trạng thái hoàn thành của CHÍNH sinh viên (is_completed, completed_at, counts_toward_progress) – trạng
- * thái sau khi tải lại trang luôn lấy từ backend.
+ * thái sau khi tải lại trang luôn lấy từ backend. Học liệu video có thêm `video` { video_id, duration_seconds } và
+ * `video_progress` { watched_seconds, progress_percent, threshold_percent, resume_position_seconds } (P0.5c).
  *
  * Chưa đăng ký / không đủ quyền / sai khóa học → 404 (backend không tiết lộ nguyên nhân).
  * Không có API tải hay xem file gốc (P0.3) – resource không bao giờ có file_path; các hàm chuẩn hóa bên dưới cũng
@@ -55,6 +57,10 @@ function toMaterial(raw) {
     isCompleted: raw.is_completed === true,
     completedAt: raw.is_completed === true ? (raw.completed_at ?? null) : null,
     countsTowardProgress: raw.counts_toward_progress === true,
+    // P0.5c V-4B – học liệu video: chỉ ID YouTube hợp lệ + thời lượng (không có URL); tiến độ xem của CHÍNH sinh viên
+    // (video_progress – V-4B2). Tài liệu: cả hai là null.
+    video: raw.material_type === 'video' ? toVideo(raw.video) : null,
+    videoProgress: raw.material_type === 'video' ? toWatchNumbers(raw.video_progress) : null,
   }
 }
 

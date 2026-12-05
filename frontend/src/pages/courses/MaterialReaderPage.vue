@@ -5,13 +5,15 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseAlert from '@/components/base/BaseAlert.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
+import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
 import CertificateStatusNotice from '@/components/features/certificates/CertificateStatusNotice.vue'
 import DocumentFileIcon from '@/components/features/documents/DocumentFileIcon.vue'
 import ExtractedTextView from '@/components/features/documents/ExtractedTextView.vue'
 import EnrollmentProgress from '@/components/features/student-courses/EnrollmentProgress.vue'
-import { DOCUMENT_TYPES } from '@/config/documentTypes'
+import VideoMaterialPlayer from '@/components/features/student-courses/VideoMaterialPlayer.vue'
+import { DOCUMENT_TYPES, VIDEO_MATERIAL, formatVideoDuration } from '@/config/documentTypes'
 import { pickCourseSource } from '@/config/studentCourses'
 import { normalizeCourseApiError } from '@/services/courseApiError'
 import {
@@ -41,6 +43,10 @@ import { formatDateTime, formatFileSize } from '@/utils/format'
  * P0.3-3C – hoàn thành khóa học/chứng chỉ: lấy từ GET khóa học (enrollment.status, enrollment.certificate). Sau khi
  * xác nhận thành công, đọc lại khóa học (GET) vì backend có thể vừa cấp chứng chỉ và chuyển enrollment sang completed
  * – frontend không tự suy ra từ tiến độ 100%.
+ *
+ * P0.5c V-4B – học liệu video: KHÔNG gọi /content; hiển thị VideoMaterialPlayer (ghi nhận thời gian xem theo phiên do
+ * máy chủ tính). Khi máy chủ báo vừa hoàn thành (completed_now) → đọc lại học liệu và khóa học (tiến độ, chứng chỉ).
+ * Bài trước/bài sau tính cả video.
  */
 const props = defineProps({
   id: { type: String, required: true },
@@ -53,7 +59,7 @@ const router = useRouter()
 const material = ref(null)
 const materials = ref([])
 const content = ref(null)
-const status = ref('loading') // loading | ready | not-ready | error
+const status = ref('loading') // loading | ready | not-ready | video | video-unavailable | error
 const notFound = ref(false)
 const message = ref('')
 /** Tiến độ khóa học (enrollment.progress) – null khi không tải được: ẩn thanh, không đoán số */
@@ -115,6 +121,16 @@ async function load() {
     if (current !== requestId) return
     material.value = found
     materials.value = list
+    if (found.materialType === 'video') {
+      // Video không có nội dung văn bản – không gọi /content
+      if (found.video) {
+        status.value = 'video'
+      } else {
+        message.value = 'Video của học liệu này hiện chưa sẵn sàng để phát. Vui lòng quay lại sau.'
+        status.value = 'video-unavailable'
+      }
+      return
+    }
     if (!found.hasContent) {
       message.value = 'Học liệu này chưa có nội dung văn bản để đọc.'
       status.value = 'not-ready'
@@ -194,6 +210,38 @@ async function confirmCompletion() {
   }
 }
 
+/**
+ * Máy chủ báo video vừa hoàn thành (completed_now): đọc lại học liệu (completed_at, counts_toward_progress) và khóa học
+ * (tiến độ, có thể vừa được cấp chứng chỉ) – không tự suy luận.
+ */
+async function onVideoCompleted() {
+  const current = requestId
+  const courseId = props.id
+  const documentId = props.documentId
+  loadProgress(courseId, current)
+  try {
+    const fresh = await getCourseMaterial(courseId, documentId)
+    if (current !== requestId || !material.value) return
+    const status = {
+      isCompleted: fresh.isCompleted,
+      completedAt: fresh.completedAt,
+      countsTowardProgress: fresh.countsTowardProgress,
+      videoProgress: fresh.videoProgress,
+    }
+    material.value = { ...material.value, ...status }
+    if (listCache.courseId === courseId) {
+      listCache.items = listCache.items.map((item) =>
+        String(item.id) === String(documentId) ? { ...item, ...status } : item,
+      )
+      materials.value = listCache.items
+    }
+  } catch {
+    // Giữ nguyên trạng thái đang hiển thị; lần tải lại trang sẽ lấy từ backend
+  }
+}
+
+const isVideo = computed(() => material.value?.materialType === 'video')
+
 watch(
   () => [props.id, props.documentId],
   () => {
@@ -228,7 +276,7 @@ function readerRoute(target) {
 const neighbours = computed(() => {
   const index = materials.value.findIndex((item) => String(item.id) === String(props.documentId))
   if (index < 0) return { previous: null, next: null }
-  const readable = (item) => item.hasContent
+  const readable = (item) => item.hasContent || item.materialType === 'video'
   return {
     previous: materials.value.slice(0, index).reverse().find(readable) ?? null,
     next: materials.value.slice(index + 1).find(readable) ?? null,
@@ -270,19 +318,49 @@ const typeLabel = computed(() =>
         v-if="material"
         class="flex items-start gap-space-sm rounded-xl bg-surface-container-lowest p-space-lg shadow-sm"
       >
-        <DocumentFileIcon :type="material.fileType" :size="32" class="shrink-0" />
+        <MaterialIcon
+          v-if="isVideo"
+          :name="VIDEO_MATERIAL.icon"
+          :size="32"
+          :class="['shrink-0', VIDEO_MATERIAL.iconClass]"
+        />
+        <DocumentFileIcon v-else :type="material.fileType" :size="32" class="shrink-0" />
         <div class="flex min-w-0 flex-col gap-1">
           <h1 class="font-headline-md text-headline-md break-words text-on-surface">
             {{ material.title }}
           </h1>
           <p class="font-body-sm text-body-sm text-on-surface-variant">
-            {{ typeLabel }} · {{ formatFileSize(material.fileSize) }}
+            <template v-if="isVideo">
+              {{ VIDEO_MATERIAL.label }} ·
+              {{ formatVideoDuration(material.video?.durationSeconds ?? Number.NaN) }}
+            </template>
+            <template v-else>{{ typeLabel }} · {{ formatFileSize(material.fileSize) }}</template>
           </p>
           <StatusChip v-if="material.isRetired" tone="warning" icon="block" class="self-start">
             Đã ngừng sử dụng
           </StatusChip>
         </div>
       </header>
+
+      <VideoMaterialPlayer
+        v-if="status === 'video' && material?.video"
+        :key="`${id}:${documentId}`"
+        :course-id="id"
+        :document-id="documentId"
+        :video="material.video"
+        :title="material.title"
+        :initial-progress="
+          material.videoProgress && {
+            ...material.videoProgress,
+            isCompleted: material.isCompleted,
+            countsTowardProgress: material.countsTowardProgress,
+          }
+        "
+        @completed="onVideoCompleted"
+      />
+      <BaseAlert v-if="status === 'video-unavailable'" tone="info" title="Video chưa sẵn sàng">
+        {{ message }}
+      </BaseAlert>
 
       <section
         v-if="material"
