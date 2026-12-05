@@ -10,11 +10,14 @@ use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DocumentExtractionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\Student\StudentCertificateController;
+use App\Http\Controllers\Api\Student\StudentChatController;
 use App\Http\Controllers\Api\Student\StudentCourseController;
 use App\Http\Controllers\Api\Student\StudentCourseMaterialController;
+use App\Http\Controllers\Api\Student\StudentLearningAlertController;
 use App\Http\Controllers\Api\Student\StudentMaterialCompletionController;
 use App\Http\Controllers\Api\Student\StudentQuizController;
 use App\Http\Controllers\Api\Student\StudentQuizSubmissionController;
+use App\Http\Controllers\Api\Student\StudentVideoWatchController;
 use Illuminate\Support\Facades\Route;
 
 // Xác thực sinh viên và quản trị viên (Sanctum SPA cookie). Tiền tố /api do bootstrap/app.php cấu hình.
@@ -58,6 +61,9 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('documents')->name('
 Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('student.')->group(function () {
     Route::get('/my-courses', [StudentCourseController::class, 'myCourses'])->name('my-courses');
 
+    // LEARNING-ALERTS-2 – cảnh báo học tập của chính sinh viên (chỉ đọc, tính theo quy tắc mỗi lần gọi; không có API admin)
+    Route::get('/learning-alerts', StudentLearningAlertController::class)->middleware('throttle:60,1')->name('learning-alerts');
+
     // P0.3-3C – chứng chỉ của chính sinh viên (chỉ đọc; CertificatePolicy, không phải của mình → 404)
     Route::get('/certificates', [StudentCertificateController::class, 'index'])->name('certificates.index');
     Route::get('/certificates/{certificate}', [StudentCertificateController::class, 'show'])
@@ -81,7 +87,26 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('st
         // P2-3 – xác nhận hoàn thành học liệu, idempotent theo (enrollment, document) – MaterialCompletionService
         Route::post('/{course}/materials/{document}/completion', [StudentMaterialCompletionController::class, 'store'])
             ->middleware('throttle:30,1')->name('materials.completion.store');
+
+        // P0.5c V-3B-3 – theo dõi thời gian xem video (VideoWatchService). Throttle có tiền tố riêng: bộ đếm độc lập
+        // với nhau và với các route throttle không đặt tên (vốn dùng chung một bộ đếm theo người dùng).
+        Route::post('/{course}/materials/{document}/watch-sessions', [StudentVideoWatchController::class, 'open'])
+            ->middleware('throttle:20,1,video-watch-open')->name('materials.watch-sessions.store');
+        Route::post('/{course}/materials/{document}/watch-sessions/{token}/heartbeats', [StudentVideoWatchController::class, 'heartbeat'])
+            ->whereUuid('token')->middleware('throttle:60,1,video-watch-beat')->name('materials.watch-sessions.heartbeats.store');
+        Route::post('/{course}/materials/{document}/watch-sessions/{token}/close', [StudentVideoWatchController::class, 'close'])
+            ->whereUuid('token')->middleware('throttle:60,1,video-watch-beat')->name('materials.watch-sessions.close');
     });
+
+    // CHATBOT-MVP – trợ lý AI hỏi đáp học liệu của khóa học đã ghi danh (CourseChatService). Hội thoại chỉ tìm trong
+    // phạm vi người gọi (của người khác → 404); gửi câu hỏi gọi AI nên throttle chặt, bộ đếm riêng.
+    Route::prefix('chat/conversations')->name('chat.conversations.')->whereNumber('conversation')
+        ->controller(StudentChatController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:20,1,chat-conversation')->name('store');
+            Route::get('/{conversation}', 'show')->name('show');
+            Route::post('/{conversation}/messages', 'storeMessage')->middleware('throttle:10,1,chat-message')->name('messages.store');
+        });
 });
 
 // Khu vực quản trị: chỉ vai trò admin (kiểm tra ở backend bằng middleware role, không dựa vào frontend)
@@ -108,6 +133,8 @@ Route::middleware(['auth:sanctum', 'role:admin'])->prefix('admin')->name('admin.
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
             Route::post('/attach', 'attach')->name('attach');
+            // P0.5 V-2 – thêm học liệu video YouTube (title, youtube_url, duration_seconds, sort_order?)
+            Route::post('/videos', 'storeVideo')->middleware('throttle:20,1')->name('store-video');
             Route::get('/{document}', 'show')->name('show');
             Route::patch('/{document}', 'update')->name('update');
             Route::delete('/{document}', 'destroy')->name('destroy');

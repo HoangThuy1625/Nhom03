@@ -2,6 +2,7 @@
 
 namespace App\Services\Documents;
 
+use App\Exceptions\CourseRuleException;
 use App\Exceptions\DocumentExtractionException;
 use App\Exceptions\DocumentStateConflictException;
 use App\Models\Document;
@@ -142,6 +143,11 @@ class DocumentExtractionService
 
     private function assertCanExtract(Document $document): void
     {
+        // P0.5 V-2: học liệu video không có tệp để trích xuất – chặn ở service cho mọi đường gọi
+        if ($document->isVideo()) {
+            throw CourseRuleException::materialNotDocument();
+        }
+
         $status = $this->resolver->extraction($document)['extraction_status'];
 
         if ($status === DocumentStatusResolver::PROCESSING) {

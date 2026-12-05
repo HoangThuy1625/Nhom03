@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api\Student;
 
 use App\Enums\DocumentScope;
+use App\Exceptions\CourseRuleException;
 use App\Exceptions\DocumentStateConflictException;
 use App\Http\Controllers\Concerns\ResolvesStudentCourse;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\DocumentContentResource;
 use App\Http\Resources\Student\StudentCourseMaterialResource;
 use App\Models\Course;
+use App\Models\CourseCompletionRequirement;
 use App\Models\CourseDocument;
 use App\Models\Document;
 use App\Models\Enrollment;
@@ -65,6 +67,9 @@ class StudentCourseMaterialController extends Controller
     {
         $link = $this->findMaterial($request, $course, $document);
 
+        if ($link->document->isVideo()) {
+            throw CourseRuleException::materialNotDocument();
+        }
         if ($link->document->contentState() !== Document::CONTENT_TEXT) {
             throw DocumentStateConflictException::contentNotReady();
         }
@@ -102,6 +107,10 @@ class StudentCourseMaterialController extends Controller
      * (id ≤ progress_scope_link_id) VÀ (đang dùng HOẶC E đã hoàn thành). Với học liệu đã hoàn thành, giá trị này trùng
      * MaterialCompletionService::countsTowardProgress (phản hồi của API xác nhận).
      *
+     * P0.5c V-4B2: học liệu video có thêm khối `video_progress` lấy từ CÙNG dòng tiến độ (đã nạp theo lô) – số giây đã
+     * xem, % đã xem, ngưỡng của khóa học, vị trí xem tiếp. Chưa xem → 0/0/null (không tạo dòng). Ngưỡng đọc MỘT lần
+     * cho cả danh sách và chỉ khi có video (không N+1); thiếu điều kiện hoàn thành → null.
+     *
      * @param  Collection<int, CourseDocument>  $links
      */
     private function withCompletion(Collection $links, Enrollment $enrollment): void
@@ -116,15 +125,29 @@ class StudentCourseMaterialController extends Controller
             ->get()
             ->keyBy('document_id');
 
+        $hasVideo = $links->contains(fn (CourseDocument $link) => $link->document?->isVideo() === true);
+        $threshold = $hasVideo
+            ? CourseCompletionRequirement::query()->where('course_id', $enrollment->course_id)->value('video_watch_threshold_percent')
+            : null;
+
         foreach ($links as $link) {
             $row = $rows->get($link->document_id);
             $completed = $row?->is_completed === true;
-            $link->setRelation(StudentCourseMaterialResource::COMPLETION, [
+            $completion = [
                 'is_completed' => $completed,
                 'completed_at' => $completed ? $row->completed_at?->toIso8601String() : null,
                 'counts_toward_progress' => $link->id <= $enrollment->progress_scope_link_id
                     && ($completed || ! $link->isRetired()),
-            ]);
+            ];
+            if ($link->document?->isVideo() === true) {
+                $completion['video_progress'] = [
+                    'watched_seconds' => (int) ($row?->watched_seconds ?? 0),
+                    'progress_percent' => (int) ($row?->progress_percent ?? 0),
+                    'threshold_percent' => $threshold === null ? null : (int) $threshold,
+                    'resume_position_seconds' => $row?->last_position_seconds,
+                ];
+            }
+            $link->setRelation(StudentCourseMaterialResource::COMPLETION, $completion);
         }
     }
 

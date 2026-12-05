@@ -92,6 +92,43 @@ class CourseMaterialService
     }
 
     /**
+     * Thêm học liệu video YouTube (P0.5 V-2; D1, D2, D11): tạo documents (scope = course, material_type = video,
+     * video_source = youtube, video_url dạng chuẩn, cột file NULL) và course_documents trong một transaction đang giữ khóa
+     * `courses` – cùng quy tắc với upload(): được phép cả sau enrollment đầu tiên (thêm học liệu không đổi điều kiện cấp
+     * chứng chỉ; học liệu thêm sau khi đăng ký nằm ngoài mốc tiến độ của enrollment cũ – P3-D6). Không gọi YouTube.
+     *
+     * @param  array{title: string, video_id: string, duration_seconds: int, sort_order?: ?int}  $data
+     */
+    public function addVideo(Course $course, User $admin, array $data): CourseDocument
+    {
+        $videoUrl = YouTubeVideoId::canonicalUrl($data['video_id']);
+
+        return DB::transaction(function () use ($course, $admin, $data, $videoUrl): CourseDocument {
+            $locked = $this->guard->lockCourse($course);
+
+            $document = new Document(['title' => $data['title'], 'subject' => $locked->subject]);
+            // Trường hệ thống: không bao giờ lấy từ dữ liệu client (khớp CHECK chk_documents_material_shape)
+            $document->forceFill([
+                'user_id' => $admin->id,
+                'scope' => DocumentScope::Course,
+                'material_type' => MaterialType::Video,
+                'file_path' => null,
+                'original_name' => null,
+                'mime_type' => null,
+                'file_size' => null,
+                'video_source' => 'youtube',
+                'video_url' => $videoUrl,
+                'duration_seconds' => $data['duration_seconds'],
+            ])->save();
+
+            $link = new CourseDocument(['sort_order' => $data['sort_order'] ?? $this->nextSortOrder($locked)]);
+            $link->forceFill(['course_id' => $locked->id, 'document_id' => $document->id])->save();
+
+            return $link;
+        });
+    }
+
+    /**
      * Gắn một học liệu ĐÃ CÓ (documents.scope = course, chưa xóa mềm, file hợp lệ) vào khóa học này.
      * Chỉ tạo dòng course_documents: không tạo/sao chép/di chuyển tài liệu hay file, không đổi user_id, scope,
      * material_type, file_path, subject; không đụng liên kết của khóa học khác hay liên kết quiz.
@@ -101,6 +138,7 @@ class CourseMaterialService
      *
      *  - khóa học đã có enrollment → 422 course_structure_locked;
      *  - tài liệu không tồn tại / đã xóa mềm / là tài liệu cá nhân → 422 (lỗi validation chung, không tiết lộ);
+     *  - học liệu video → 422 course_material_video_attach_not_supported (D9);
      *  - file không hợp lệ (ngoài course-materials/{id} hoặc không còn trên disk) → 422;
      *  - đã gắn vào khóa học này → 409 course_material_already_attached.
      */
@@ -114,6 +152,10 @@ class CourseMaterialService
                 $document = Document::query()->courseMaterial()->whereKey($documentId)->lockForUpdate()->first();
                 if ($document === null) {
                     throw ValidationException::withMessages(['document_id' => self::ATTACH_NOT_FOUND]);
+                }
+                // Video không có tệp: gắn học liệu có sẵn chỉ dành cho tài liệu (D9)
+                if ($document->isVideo()) {
+                    throw CourseRuleException::videoAttachNotSupported();
                 }
                 // fileExists (không phải exists): exists() trả true cả với THƯ MỤC
                 if (! $document->isStoredInOwnDirectory() || ! Storage::disk(Document::STORAGE_DISK)->fileExists($document->file_path)) {

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DocumentScope;
 use App\Enums\MaterialType;
+use App\Services\Courses\YouTubeVideoId;
 use Database\Factories\DocumentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -24,8 +25,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 // scope, material_type, user_id KHÔNG nằm trong Fillable: do server đặt (tài liệu cá nhân mặc định 'personal';
 // học liệu khóa học do API quản trị đặt tường minh).
-// file_path là đường dẫn nội bộ trên disk private; content có thể rất lớn (văn bản trích xuất cho AI)
-#[Hidden(['file_path', 'content', 'summary_text', 'content_state', 'summary_present'])]
+// file_path là đường dẫn nội bộ trên disk private; content có thể rất lớn (văn bản trích xuất cho AI).
+// video_url (P0.5): chỉ resource admin trả tường minh; sinh viên chỉ nhận video_id (D11).
+// video_source, video_url, duration_seconds KHÔNG nằm trong Fillable: do API thêm video đặt sau khi xác thực.
+#[Hidden(['file_path', 'content', 'summary_text', 'content_state', 'summary_present', 'video_url'])]
 class Document extends Model
 {
     /** @use HasFactory<DocumentFactory> */
@@ -75,7 +78,7 @@ class Document extends Model
      */
     public const LIGHT_COLUMNS = [
         'id', 'user_id', 'scope', 'material_type', 'title', 'subject', 'file_path', 'original_name', 'mime_type',
-        'file_size', 'created_at', 'updated_at', 'deleted_at',
+        'file_size', 'video_source', 'video_url', 'duration_seconds', 'created_at', 'updated_at', 'deleted_at',
     ];
 
     protected function casts(): array
@@ -84,7 +87,24 @@ class Document extends Model
             'scope' => DocumentScope::class,
             'material_type' => MaterialType::class,
             'file_size' => 'integer',
+            'duration_seconds' => 'integer',
         ];
+    }
+
+    /**
+     * Học liệu video (P0.5) – không có tệp, không có văn bản để trích xuất/đọc.
+     */
+    public function isVideo(): bool
+    {
+        return $this->material_type === MaterialType::Video;
+    }
+
+    /**
+     * ID video YouTube suy ra từ URL dạng chuẩn đã lưu; null nếu không phải video hoặc URL không đúng dạng chuẩn.
+     */
+    public function youtubeVideoId(): ?string
+    {
+        return $this->isVideo() ? YouTubeVideoId::fromCanonicalUrl($this->video_url) : null;
     }
 
     /**

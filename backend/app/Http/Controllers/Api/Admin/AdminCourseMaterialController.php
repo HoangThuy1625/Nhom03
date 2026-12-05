@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Courses\Materials\AttachCourseMaterialRequest;
 use App\Http\Requests\Admin\Courses\Materials\RetireCourseMaterialRequest;
 use App\Http\Requests\Admin\Courses\Materials\StoreCourseMaterialRequest;
+use App\Http\Requests\Admin\Courses\Materials\StoreCourseVideoRequest;
 use App\Http\Requests\Admin\Courses\Materials\UpdateCourseMaterialRequest;
 use App\Http\Resources\Admin\AdminCourseMaterialResource;
 use App\Http\Resources\DocumentContentResource;
@@ -69,6 +70,26 @@ class AdminCourseMaterialController extends Controller
 
             return response()->json(['message' => 'Không thể lưu học liệu. Vui lòng thử lại.'], 500);
         }
+
+        return (new AdminCourseMaterialResource($this->reload($found, $link)))->response()->setStatusCode(201);
+    }
+
+    /**
+     * POST /api/admin/courses/{course}/materials/videos – thêm video YouTube: title, youtube_url, duration_seconds,
+     * sort_order? → 201 (P0.5 V-2). URL được chuẩn hóa về https://www.youtube.com/watch?v={ID}; không gọi YouTube.
+     */
+    public function storeVideo(StoreCourseVideoRequest $request, string $course): JsonResponse
+    {
+        $found = $this->findCourse($course);
+        Gate::authorize('manageStructure', $found);
+
+        $sortOrder = $request->validated('sort_order');
+        $link = $this->materials->addVideo($found, $request->user(), [
+            'title' => (string) $request->validated('title'),
+            'video_id' => $request->videoId(),
+            'duration_seconds' => (int) $request->validated('duration_seconds'),
+            'sort_order' => $sortOrder === null ? null : (int) $sortOrder,
+        ]);
 
         return (new AdminCourseMaterialResource($this->reload($found, $link)))->response()->setStatusCode(201);
     }
@@ -186,6 +207,9 @@ class AdminCourseMaterialController extends Controller
         $link = $this->findMaterial($found, $document);
         Gate::authorize('view', $link);
 
+        if ($link->document->isVideo()) {
+            throw CourseRuleException::materialNotDocument();
+        }
         if ($link->document->contentState() !== Document::CONTENT_TEXT) {
             throw DocumentStateConflictException::contentNotReady();
         }

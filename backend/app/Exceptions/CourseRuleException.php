@@ -56,6 +56,24 @@ class CourseRuleException extends RuntimeException
 
     public const ENROLLMENT_COMPLETED = 'enrollment_completed';
 
+    // P0.5 V-2 – học liệu video YouTube: không đi vào các luồng chỉ dành cho tài liệu
+    public const MATERIAL_NOT_DOCUMENT = 'course_material_not_document';
+
+    public const MATERIAL_VIDEO_ATTACH_NOT_SUPPORTED = 'course_material_video_attach_not_supported';
+
+    // P0.5c V-3 – theo dõi thời gian xem video
+    public const MATERIAL_NOT_VIDEO = 'course_material_not_video';
+
+    public const COMPLETION_REQUIREMENTS_MISSING = 'course_completion_requirements_missing';
+
+    public const VIDEO_WATCH_SESSION_SUPERSEDED = 'video_watch_session_superseded';
+
+    public const VIDEO_WATCH_SESSION_EXPIRED = 'video_watch_session_expired';
+
+    public const VIDEO_WATCH_SESSION_ENDED = 'video_watch_session_ended';
+
+    public const VIDEO_WATCH_CONFLICT = 'video_watch_conflict';
+
     /**
      * @param  list<array{code: string, message: string, quiz_id?: int}>  $failedConditions
      */
@@ -184,6 +202,64 @@ class CourseRuleException extends RuntimeException
     public static function enrollmentCompleted(): self
     {
         return new self(self::ENROLLMENT_COMPLETED, 'Bạn đã hoàn thành khóa học nên tiến độ học liệu không còn thay đổi.', 409);
+    }
+
+    /**
+     * Học liệu video không có tệp/văn bản: không trích xuất, không đọc nội dung văn bản (P0.5 V-2).
+     */
+    public static function materialNotDocument(): self
+    {
+        return new self(self::MATERIAL_NOT_DOCUMENT, 'Học liệu video không có nội dung văn bản để trích xuất hoặc đọc.', 422);
+    }
+
+    /**
+     * Gắn học liệu có sẵn chỉ áp dụng cho tài liệu (D9) – video được thêm bằng API thêm video.
+     */
+    public static function videoAttachNotSupported(): self
+    {
+        return new self(self::MATERIAL_VIDEO_ATTACH_NOT_SUPPORTED, 'Không thể gắn học liệu video có sẵn. Hãy thêm video bằng liên kết YouTube.', 422);
+    }
+
+    /**
+     * Chỉ học liệu video YouTube hợp lệ mới có phiên xem (P0.5c V-3).
+     */
+    public static function materialNotVideo(): self
+    {
+        return new self(self::MATERIAL_NOT_VIDEO, 'Học liệu này không phải video nên không theo dõi thời gian xem.', 422);
+    }
+
+    /**
+     * Khóa học chưa có điều kiện hoàn thành nên không xác định được ngưỡng xem video (V-3A, Q3).
+     */
+    public static function completionRequirementsMissing(): self
+    {
+        return new self(self::COMPLETION_REQUIREMENTS_MISSING, 'Khóa học chưa có điều kiện hoàn thành nên chưa thể ghi nhận thời gian xem video.', 409);
+    }
+
+    /**
+     * Phiên xem đã bị thay bởi phiên mở sau (tab/thiết bị khác – D7).
+     */
+    public static function videoWatchSessionSuperseded(): self
+    {
+        return new self(self::VIDEO_WATCH_SESSION_SUPERSEDED, 'Video đang được xem ở một tab hoặc thiết bị khác. Hãy mở lại video để tiếp tục ghi nhận.', 409);
+    }
+
+    public static function videoWatchSessionExpired(): self
+    {
+        return new self(self::VIDEO_WATCH_SESSION_EXPIRED, 'Phiên xem video đã hết hạn do quá lâu không có tín hiệu. Hãy mở lại video để tiếp tục ghi nhận.', 409);
+    }
+
+    public static function videoWatchSessionEnded(): self
+    {
+        return new self(self::VIDEO_WATCH_SESSION_ENDED, 'Phiên xem video đã kết thúc. Hãy mở lại video để tiếp tục ghi nhận.', 409);
+    }
+
+    /**
+     * Ghi phiên xem/nhịp báo vẫn xung đột sau khi đã thử lại (request song song).
+     */
+    public static function videoWatchConflict(): self
+    {
+        return new self(self::VIDEO_WATCH_CONFLICT, 'Không thể ghi nhận do có thao tác xem video khác đang diễn ra. Hãy thử lại.', 409);
     }
 
     public function render(): JsonResponse

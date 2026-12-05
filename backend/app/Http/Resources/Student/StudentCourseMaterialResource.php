@@ -37,6 +37,13 @@ class StudentCourseMaterialResource extends JsonResource
             'sort_order' => $this->sort_order,
             'is_retired' => $this->isRetired(),
             'has_content' => $document->contentState() === Document::CONTENT_TEXT,
+            // P0.5 V-2 (D11): sinh viên chỉ nhận ID video để nhúng player – KHÔNG nhận video_url; chỉ học liệu video có
+            // khối này (tài liệu giữ nguyên cấu trúc cũ)
+            $this->mergeWhen($document->isVideo(), fn () => ['video' => [
+                'provider' => 'youtube',
+                'video_id' => $document->youtubeVideoId(),
+                'duration_seconds' => $document->duration_seconds,
+            ]]),
             // P2-3: trạng thái hoàn thành của enrollment CHÍNH người gọi – chỉ khi controller đã nạp theo lô
             // (StudentCourseMaterialController::withCompletion); chưa nạp → bỏ các khóa này, không tự truy vấn.
             $this->mergeWhen($this->resource->relationLoaded(self::COMPLETION),

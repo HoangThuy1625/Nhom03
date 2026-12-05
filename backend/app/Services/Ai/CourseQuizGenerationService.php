@@ -34,6 +34,8 @@ class CourseQuizGenerationService
 
     public const CONTENT_MISSING = 'Học liệu chưa có nội dung văn bản đã trích xuất. Hãy trích xuất nội dung trước.';
 
+    public const VIDEO_SOURCE = 'Học liệu video không có nội dung văn bản nên không dùng để tạo quiz bằng AI.';
+
     public function __construct(
         private readonly OpenAiQuizGenerator $generator,
         private readonly GeneratedQuizValidator $validator,
@@ -46,7 +48,11 @@ class CourseQuizGenerationService
         if ($link === null) {
             throw ValidationException::withMessages(['document_id' => self::DOCUMENT_INVALID]);
         }
-        $document = Document::query()->select(['id', 'title', 'content'])->find($documentId);
+        $document = Document::query()->select(['id', 'title', 'material_type', 'content'])->find($documentId);
+        // P0.5 V-2: video không có văn bản – từ chối rõ ràng trước khi gọi AI
+        if ($document?->isVideo()) {
+            throw ValidationException::withMessages(['document_id' => self::VIDEO_SOURCE]);
+        }
         $content = $document === null ? '' : OpenAiQuizGenerator::prepareContent((string) $document->content);
         if ($content === '') {
             throw ValidationException::withMessages(['document_id' => self::CONTENT_MISSING]);

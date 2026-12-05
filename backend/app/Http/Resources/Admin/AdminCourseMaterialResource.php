@@ -55,6 +55,13 @@ class AdminCourseMaterialResource extends JsonResource
                 : null),
             'retired_reason' => $this->retired_reason,
             'has_content' => $document->contentState() === Document::CONTENT_TEXT,
+            // P0.5 V-2: chỉ học liệu video có khối này (tài liệu giữ nguyên cấu trúc cũ); URL luôn ở dạng chuẩn
+            $this->mergeWhen($document->isVideo(), fn () => ['video' => [
+                'provider' => 'youtube',
+                'video_id' => $document->youtubeVideoId(),
+                'video_url' => $document->video_url,
+                'duration_seconds' => $document->duration_seconds,
+            ]]),
             $this->mergeWhen($this->processing !== null, fn () => $this->processing),
             'attached_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
