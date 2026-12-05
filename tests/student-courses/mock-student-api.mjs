@@ -22,6 +22,8 @@ const admin = { id: 1, full_name: 'Quản trị viên Thử', email: 'admin@exam
 
 let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes, documents
 let quizQuestions, submissions, nextSubmissionId, completions, certificates, nextCertificateId
+let watchSessions, watchProgress, watchLog, watchStats
+let chatConversations, nextChatConversationId, nextChatMessageId, chatStats
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -129,7 +131,46 @@ function reset() {
   certificates = []
   nextCertificateId = 7100
   Object.assign(control, { certificates: 'normal', certificatesDelayMs: 0, certificateDetail: 'normal', certificateFailById: {} })
+  // P0.5c V-4B (S8) – phiên xem video (StudentVideoWatchController/VideoWatchService rút gọn). Hàng đợi chế độ cho từng
+  // endpoint (dùng lần lượt): 'normal' | 'network' (cắt kết nối) | 'server' (500) | { status, body, headers };
+  // watchBeatDelayMs: trễ trước khi xử lý nhịp báo (để phát hiện request song song – watchStats.maxConcurrent)
+  watchSessions = new Map() // token → { token, enrollmentId, docId, status, lastSeq }
+  watchProgress = new Map() // `${enrollmentId}:${docId}` → { segments: [[s, e)], lastPos }
+  watchLog = []
+  watchStats = { inFlight: 0, maxConcurrent: 0 }
+  Object.assign(control, { watchOpenQueue: [], watchBeatQueue: [], watchCloseQueue: [], watchBeatDelayMs: 0 })
+  // CHATBOT-MVP (S9) – trợ lý AI rút gọn (StudentChatController). Câu trả lời là MOCK cố định, KHÔNG gọi AI.
+  // chatSendQueue: chế độ cho từng lần gửi (dùng lần lượt): 'normal' | 'network' | { status, body };
+  // chatSendDelayMs: trễ trước khi trả lời (để kiểm tra chặn gửi trùng – chatStats.maxConcurrent)
+  chatConversations = [
+    // Của sinh viên khác → 404 với sinh viên thử
+    { id: 8801, user_id: 99, course_id: 3, title: 'Hội thoại của người khác', started_at: iso(50), updated_at: iso(50), messages: [] },
+  ]
+  nextChatConversationId = 8900
+  nextChatMessageId = 50000
+  chatStats = { inFlight: 0, maxConcurrent: 0, sends: 0 }
+  Object.assign(control, { chatSendQueue: [], chatSendDelayMs: 0, chatList: 'normal' })
+  // LEARNING-ALERTS-3 (S10) – GET /api/student/learning-alerts (StudentLearningAlertController). Mặc định 'empty' ([])
+  // để không ảnh hưởng các kịch bản khác mở /dashboard; 'normal' trả learningAlertsFixture() (dữ liệu GIẢ LẬP).
+  Object.assign(control, { learningAlerts: 'empty', learningAlertsDelayMs: 0 })
   log = []
+}
+
+/**
+ * Cảnh báo GIẢ LẬP theo hợp đồng LearningAlertService::forStudent (đã sắp xếp mức độ → loại như backend). Hai mục cuối
+ * cố ý có action không hợp lệ (khác khóa học / loại lạ) và thông điệp chứa HTML để kiểm tra giao diện không tạo liên
+ * kết sai và không render HTML.
+ */
+function learningAlertsFixture() {
+  const course = (id) => ({ id, title: courses.get(id).title })
+  return [
+    { type: 'repeated_fail', severity: 'high', course: course(2), message: 'Hai lần làm gần nhất của quiz bắt buộc "Quiz chương 1" đều dưới mức điểm tối thiểu 70.5 của khóa học. Hãy ôn lại học liệu trước khi làm lại.', data: { min_final_score: '70.5', attempts_considered: 2, quizzes: [{ id: 301, title: 'Quiz chương 1', recent_scores: ['40.00', '55.00'] }] }, action: { type: 'open_quiz', course_id: 2, quiz_id: 301 } },
+    { type: 'low_score', severity: 'high', course: course(2), message: 'Điểm tổng kết hiện tại của bạn là 47.50, thấp hơn mức tối thiểu 70.5 để hoàn thành khóa học.', data: { final_score: '47.50', min_final_score: '70.5' }, action: { type: 'open_course', course_id: 2 } },
+    { type: 'required_quiz_missing', severity: 'medium', course: course(20), message: 'Bạn chưa làm quiz bắt buộc "Quiz tổng hợp". Cần có kết quả của mọi quiz bắt buộc để hoàn thành khóa học.', data: { quizzes: [{ id: 302, title: 'Quiz tổng hợp' }] }, action: { type: 'open_quiz', course_id: 20, quiz_id: 302 } },
+    { type: 'materials_incomplete', severity: 'medium', course: course(2), message: 'Bạn đã hoàn thành 1/4 học liệu (25%); khóa học yêu cầu tối thiểu 80%.', data: { completed_count: 1, total_count: 4, percent: 25, required_percent: 80 }, action: { type: 'open_course', course_id: 2 } },
+    { type: 'materials_incomplete', severity: 'medium', course: course(20), message: '<img src=x onerror="window.__xss=1"><b>Học liệu</b> chưa đủ.', data: {}, action: { type: 'open_course', course_id: 2 } },
+    { type: 'low_score', severity: 'high', course: course(20), message: 'Hành động không hỗ trợ.', data: {}, action: { type: 'open_url', course_id: 20, url: 'https://evil.example' } },
+  ]
 }
 function maxLinkId(courseId) {
   return materials.filter((m) => m.course_id === courseId).reduce((max, m) => Math.max(max, m.link_id ?? 0), 0)
@@ -201,6 +242,75 @@ function seedCertificateFixture() {
   )
 }
 
+/**
+ * Fixture S8 (P0.5c V-4B) – chỉ tạo khi kịch bản yêu cầu (không ảnh hưởng S1–S7):
+ *   khóa 15 (ngưỡng video 80%, autoIssue), enrollment 970 in_progress, mốc = link 71:
+ *     1501 (link 70) VIDEO 120 giây – điều kiện cuối cùng để được cấp chứng chỉ
+ *     1502 (link 71) tài liệu đã xác nhận hoàn thành
+ *     1503 (link 80) VIDEO thêm sau khi đăng ký (ngoài mốc) – kịch bản lỗi player 101/150
+ *   quiz bắt buộc 70 đã có bài official 90 điểm.
+ */
+function seedVideoFixture() {
+  const course = courses.get(15)
+  course.title = 'Khóa học có video'
+  course.autoIssue = true
+  course.requirement = { ...course.requirement, video_watch_threshold_percent: 80 }
+  materials.push(
+    { id: 1501, link_id: 70, course_id: 15, title: 'V1 – Video bài giảng', file_type: null, file_size: null, sort_order: 1, retired_at: null, content: null, material_type: 'video', video_id: 'dQw4w9WgXcQ', duration_seconds: 120 },
+    { id: 1502, link_id: 71, course_id: 15, title: 'V2 – Tài liệu đọc thêm', file_type: 'pdf', file_size: 1000, sort_order: 2, retired_at: null, content: 'Nội dung V2.', material_type: 'document' },
+    { id: 1503, link_id: 80, course_id: 15, title: 'V3 – Video không cho nhúng', file_type: null, file_size: null, sort_order: 3, retired_at: null, content: null, material_type: 'video', video_id: 'NoEmbed_v01', duration_seconds: 60 },
+  )
+  enrollments.push({ id: 970, user_id: student.id, course_id: 15, status: 'in_progress', enrolled_at: iso(2000), completed_at: null, progress_scope_link_id: 71 })
+  completions.set('970:1502', { completed_at: iso(100) })
+  quizzes.push({ id: 70, course_id: 15, title: 'Quiz video', question_count: 5, is_required: true, sort_order: 1, review_status: 'approved' })
+  submissions.push({ id: nextSubmissionId++, user_id: student.id, course_id: 15, quiz_id: 70, token: '00000000-0000-4000-8000-000000000070', attempt_type: 'official', score: '90.00', correct_count: 5, question_count: 5, time_spent_seconds: 60, submitted_at: iso(50), answers: [] })
+}
+
+/** Gộp đoạn giây nguyên [s, e) (VideoSegments::merge rút gọn) */
+function mergeSegments(list) {
+  const sorted = list.filter(([s, e]) => e > s).sort((a, b) => a[0] - b[0])
+  const out = []
+  for (const [s, e] of sorted) {
+    if (out.length && s <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], e)
+    else out.push([s, e])
+  }
+  return out
+}
+const totalOf = (segments) => segments.reduce((sum, [s, e]) => sum + e - s, 0)
+const watchStateOf = (e, m) => watchProgress.get(`${e.id}:${m.id}`) ?? { segments: [], lastPos: null }
+/** Khối progress của API theo dõi / video_progress của API học liệu */
+function watchNumbers(e, m) {
+  const state = watchStateOf(e, m)
+  const watched = totalOf(state.segments)
+  return { watched_seconds: watched, progress_percent: Math.min(100, Math.floor((watched * 100) / m.duration_seconds)), threshold_percent: courses.get(m.course_id).requirement?.video_watch_threshold_percent ?? null, resume_position_seconds: state.lastPos }
+}
+const watchProgressResource = (e, m) => ({ ...watchNumbers(e, m), is_completed: completionOf(e, m) !== null, counts_toward_progress: m.link_id <= e.progress_scope_link_id })
+/**
+ * Ghi một đoạn (đã kiểm tra) – credit = phần mới của [floor(from), floor(to)) kẹp theo thời lượng (mock không áp hạn
+ * mức thời gian). Đạt ngưỡng lần đầu → hoàn thành + xét cấp chứng chỉ.
+ */
+function applyWatch(e, m, from, to) {
+  const key = `${e.id}:${m.id}`
+  const state = watchStateOf(e, m)
+  if (from === null) return { result: 'keepalive', credited: 0, completedNow: false }
+  if (to < from) return { result: 'rejected', credited: 0, completedNow: false }
+  const s = Math.floor(Math.min(from, m.duration_seconds))
+  const end = Math.floor(Math.min(to, m.duration_seconds))
+  const before = totalOf(state.segments)
+  const segments = mergeSegments([...state.segments.map((x) => [...x]), [s, end]])
+  const credited = totalOf(segments) - before
+  watchProgress.set(key, { segments, lastPos: end })
+  let completedNow = false
+  const percent = watchNumbers(e, m).progress_percent
+  const threshold = courses.get(m.course_id).requirement?.video_watch_threshold_percent
+  if (!completionOf(e, m) && threshold && percent >= threshold) {
+    completions.set(key, { completed_at: new Date().toISOString() })
+    completedNow = true
+    maybeIssue(e)
+  }
+  return { result: 'accepted', credited, completedNow }
+}
+
 const certificateOf = (e) => certificates.find((c) => c.enrollment_id === e.id) ?? null
 /** StudentCertificateResource::summary */
 const certificateSummary = (c) => c && { id: c.id, status: c.status, issued_at: c.issued_at, revoked_at: c.revoked_at }
@@ -241,14 +351,16 @@ function progressOf(e) {
 
 reset()
 
-function send(res, status, body, cookies = []) {
+function send(res, status, body, cookies = [], headers = {}) {
   res.writeHead(status, {
     'Access-Control-Allow-Origin': ORIGIN,
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Headers': 'Content-Type, Accept, X-XSRF-TOKEN, X-Requested-With',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Expose-Headers': 'Retry-After',
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(cookies.length ? { 'Set-Cookie': cookies } : {}),
+    ...headers,
   })
   res.end(body !== undefined ? JSON.stringify(body) : undefined)
 }
@@ -290,11 +402,15 @@ createServer(async (req, res) => {
   if (url.pathname === '/__submissions') return send(res, 200, submissions.map((s) => ({ id: s.id, token: s.token, course_id: s.course_id, quiz_id: s.quiz_id, attempt_type: s.attempt_type, time_spent_seconds: s.time_spent_seconds })))
   // P2-3 – trạng thái hoàn thành đã lưu, để kiểm thử xác nhận không có bản ghi trùng
   if (url.pathname === '/__completions') return send(res, 200, [...completions.entries()].map(([key, value]) => ({ key, ...value })))
+  // P0.5c V-4B – nhật ký request theo dõi xem video, phiên, tiến độ và số request nhịp báo đồng thời tối đa
+  if (url.pathname === '/__chat') return send(res, 200, { conversations: chatConversations, stats: chatStats })
+  if (url.pathname === '/__watch') return send(res, 200, { log: watchLog, sessions: [...watchSessions.values()], progress: Object.fromEntries(watchProgress), maxConcurrent: watchStats.maxConcurrent })
   if (url.pathname === '/__control') {
     const patch = raw ? JSON.parse(raw) : {}
     if (patch.preEnroll) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: patch.preEnroll, status: 'in_progress', enrolled_at: iso(1), completed_at: null, progress_scope_link_id: maxLinkId(patch.preEnroll) })
     if (patch.progressFixture) seedProgressFixture()
     if (patch.certificateFixture) seedCertificateFixture()
+    if (patch.videoFixture) seedVideoFixture()
     if (patch.unpublish) courses.get(patch.unpublish).published = false
     // S2: đăng ký thêm cho sinh viên thử vào n khóa học đã công bố chưa đăng ký; cùng enrolled_at (cũ hơn dữ liệu sẵn có)
     // để kiểm tra phân trang và thứ tự phụ theo id giảm dần
@@ -304,7 +420,7 @@ createServer(async (req, res) => {
       for (const c of targets) enrollments.push({ id: nextEnrollmentId++, user_id: student.id, course_id: c.id, status: 'in_progress', enrolled_at: seedAt, completed_at: null, progress_scope_link_id: maxLinkId(c.id) })
     }
     if (patch.completeEnrollmentFor) { const e = own(patch.completeEnrollmentFor); if (e) { e.status = 'completed'; e.completed_at = iso(1) } }
-    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments; delete patch.completeEnrollmentFor; delete patch.progressFixture; delete patch.certificateFixture
+    delete patch.preEnroll; delete patch.unpublish; delete patch.seedEnrollments; delete patch.completeEnrollmentFor; delete patch.progressFixture; delete patch.certificateFixture; delete patch.videoFixture
     Object.assign(control, patch)
     return send(res, 200, control)
   }
@@ -394,6 +510,13 @@ createServer(async (req, res) => {
     const last = Math.max(1, Math.ceil(mine.length / per))
     return send(res, 200, { data: mine.slice((page - 1) * per, page * per).map((e) => enrollmentResource(e, true)), links: {}, meta: { current_page: page, last_page: last, per_page: per, total: mine.length } })
   }
+  // ---- LEARNING-ALERTS-3 (S10): GET /api/student/learning-alerts – chỉ đọc, role:student ----
+  if (url.pathname === '/api/student/learning-alerts' && req.method === 'GET') {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    await sleep(control.learningAlertsDelayMs)
+    if (override(res, control.learningAlerts)) return
+    return send(res, 200, { data: control.learningAlerts === 'empty' ? [] : learningAlertsFixture() })
+  }
   // ---- P0.3-3C (S7): GET /api/student/certificates[/{id}] (StudentCertificateController) ----
   const certificateMatch = url.pathname.match(/^\/api\/student\/certificates(?:\/([^/]+))?$/)
   if (certificateMatch && req.method === 'GET') {
@@ -411,6 +534,64 @@ createServer(async (req, res) => {
     const found = certificates.find((c) => c.id === certId && c.user_id === student.id)
     if (!found) return send(res, 404, { message: 'Không tìm thấy chứng chỉ.' })
     return send(res, 200, { data: certificateResource(found) })
+  }
+
+  // ---- CHATBOT-MVP (S9): /api/student/chat/conversations[/{id}[/messages]] ----
+  const chatMatch = url.pathname.match(/^\/api\/student\/chat\/conversations(?:\/([^/]+)(\/messages)?)?$/)
+  if (chatMatch) {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    const chatCourse = (c) => ({ id: c.course_id, title: courses.get(c.course_id)?.title ?? '' })
+    const chatMessage = (m) => ({ id: m.id, role: m.role, content: m.content, sources: m.role === 'assistant' ? m.sources : [], created_at: m.created_at })
+    const chatResource = (c, withMessages) => ({ id: c.id, title: c.title, course: chatCourse(c), started_at: c.started_at, updated_at: c.updated_at, messages_count: c.messages.length, ...(withMessages ? { messages: c.messages.map(chatMessage) } : {}) })
+    const body = raw ? JSON.parse(raw) : {}
+    if (chatMatch[1] === undefined && req.method === 'GET') {
+      if (override(res, control.chatList)) return
+      const mine = chatConversations.filter((c) => c.user_id === student.id).sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
+      return send(res, 200, { data: mine.map((c) => chatResource(c, false)) })
+    }
+    if (chatMatch[1] === undefined && req.method === 'POST') {
+      const courseId = body.course_id
+      if (!Number.isInteger(courseId) || courseId < 1) return send(res, 422, { message: 'Vui lòng chọn khóa học.', errors: { course_id: ['Vui lòng chọn khóa học.'] } })
+      if (!visible(courses.get(courseId))) return send(res, 404, NOT_FOUND)
+      if (!own(courseId)) return send(res, 403, { message: 'Bạn cần đăng ký khóa học này để hỏi trợ lý AI.', code: 'chat_enrollment_required' })
+      const now = new Date().toISOString()
+      const created = { id: nextChatConversationId++, user_id: student.id, course_id: courseId, title: (body.title || `Hỏi đáp: ${courses.get(courseId).title}`).slice(0, 120), started_at: now, updated_at: now, messages: [] }
+      chatConversations.push(created)
+      return send(res, 201, { data: chatResource(created, false) })
+    }
+    const chatId = /^\d+$/.test(chatMatch[1] ?? '') ? Number(chatMatch[1]) : null
+    const found = chatConversations.find((c) => c.id === chatId && c.user_id === student.id)
+    if (!found) return send(res, 404, { message: 'Không tìm thấy cuộc trò chuyện.' })
+    if (!chatMatch[2] && req.method === 'GET') return send(res, 200, { data: chatResource(found, true) })
+    if (chatMatch[2] && req.method === 'POST') {
+      chatStats.sends++
+      chatStats.inFlight++
+      chatStats.maxConcurrent = Math.max(chatStats.maxConcurrent, chatStats.inFlight)
+      try {
+        await sleep(control.chatSendDelayMs)
+        const content = typeof body.content === 'string' ? body.content.trim() : ''
+        if (!content || content.length > 2000) return send(res, 422, { message: 'Câu hỏi không hợp lệ.', errors: { content: ['Câu hỏi không hợp lệ.'] } })
+        const mode = control.chatSendQueue.shift() ?? 'normal'
+        if (override(res, mode)) return
+        const askedAt = new Date().toISOString()
+        // MOCK: "Dijkstra" → không tìm thấy trong học liệu (không nguồn); câu khác → câu trả lời mẫu có 1 nguồn
+        const notFound = /dijkstra/i.test(content)
+        const userMessage = { id: nextChatMessageId++, role: 'user', content, sources: null, created_at: askedAt }
+        const assistantMessage = {
+          id: nextChatMessageId++, role: 'assistant', created_at: askedAt,
+          content: notFound ? 'Mình chưa tìm thấy thông tin liên quan đến câu hỏi này trong học liệu của khóa học.' : `[MOCK] Trả lời cho: ${content}
+Khóa chính xác định duy nhất mỗi dòng [Tài liệu 1].
+<b>không phải HTML</b>`,
+          sources: notFound ? [] : [{ document_id: 201, title: 'Chương 1 – Khóa chính' }],
+        }
+        found.messages.push(userMessage, assistantMessage)
+        found.updated_at = askedAt
+        return send(res, 201, { data: { user_message: chatMessage(userMessage), assistant_message: chatMessage(assistantMessage), context_found: !notFound } })
+      } finally {
+        chatStats.inFlight--
+      }
+    }
+    return send(res, 404, { message: 'Not found' })
   }
 
   if (!url.pathname.startsWith('/api/student/courses')) return send(res, 404, { message: 'Not found' })
@@ -570,6 +751,70 @@ createServer(async (req, res) => {
     })
   }
 
+  // ---- P0.5c V-4B (S8): POST …/materials/{d}/watch-sessions[/{token}/heartbeats|close] (StudentVideoWatchController) ----
+  if (req.method === 'POST' && parts[1] === 'materials' && parts[3] === 'watch-sessions') {
+    const action = parts.length === 4 ? 'open' : parts.length === 6 && parts[5] === 'heartbeats' ? 'beat' : parts.length === 6 && parts[5] === 'close' ? 'close' : null
+    let body = null
+    try { body = raw ? JSON.parse(raw) : null } catch { body = '<invalid json>' }
+    const entry = { action, token: parts[4] ?? null, body, at: Date.now(), concurrent: 0 }
+    watchLog.push(entry)
+    if (action === 'beat') { watchStats.inFlight++; watchStats.maxConcurrent = Math.max(watchStats.maxConcurrent, watchStats.inFlight); entry.concurrent = watchStats.inFlight }
+    try {
+      if (!action) return send(res, 404, { message: 'Not found' })
+      if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+      if (action === 'beat') await sleep(control.watchBeatDelayMs)
+      const queue = action === 'open' ? control.watchOpenQueue : action === 'beat' ? control.watchBeatQueue : control.watchCloseQueue
+      const mode = queue.length ? queue.shift() : 'normal'
+      entry.mode = mode
+      if (mode === 'network') { res.socket.destroy(); return }
+      if (mode === 'server') return send(res, 500, { message: 'Server Error' })
+      if (mode && typeof mode === 'object') return send(res, mode.status, mode.body, [], mode.headers ?? {})
+      const enrollment = visible(course) ? own(course.id) : null
+      const docId = /^\d+$/.test(parts[2] ?? '') ? Number(parts[2]) : null
+      const material = enrollment ? materials.find((m) => m.id === docId && canSeeFor(enrollment, m)) : null
+      if (!material) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
+      if (material.material_type !== 'video' || !material.video_id) return send(res, 422, { message: 'Học liệu này không phải video nên không theo dõi thời gian xem.', code: 'course_material_not_video' })
+      const key = `${enrollment.id}:${material.id}`
+      if (action === 'open') {
+        if (enrollment.status === 'completed') return send(res, 409, { message: 'Bạn đã hoàn thành khóa học nên tiến độ học liệu không còn thay đổi.', code: 'enrollment_completed' })
+        for (const s of watchSessions.values()) if (`${s.enrollmentId}:${s.docId}` === key && s.status === 'active') s.status = 'superseded'
+        const token = crypto.randomUUID()
+        watchSessions.set(token, { token, enrollmentId: enrollment.id, docId: material.id, status: 'active', lastSeq: 0 })
+        entry.issued = token
+        return send(res, 201, { data: { session_token: token, heartbeat_interval_seconds: 15, expires_after_seconds: 45, max_playback_rate: 2, video: { video_id: material.video_id, duration_seconds: material.duration_seconds }, progress: watchProgressResource(enrollment, material) } })
+      }
+      const session = watchSessions.get(entry.token)
+      if (!session || session.enrollmentId !== enrollment.id || session.docId !== material.id) return send(res, 404, { message: 'Không tìm thấy phiên xem video.' })
+      const allowed = ['sequence_no', 'player_state', 'from_seconds', 'to_seconds']
+      const segment = body && typeof body === 'object' && Object.keys(body).length ? body : null
+      if (segment && Object.keys(segment).some((k) => !allowed.includes(k))) return send(res, 422, { message: 'Trường này do máy chủ tính, không được gửi lên.', errors: {} })
+      if (segment && (!Number.isInteger(segment.sequence_no) || !['playing', 'paused', 'buffering', 'ended'].includes(segment.player_state) || (segment.from_seconds === null) !== (segment.to_seconds === null))) return send(res, 422, { message: 'Dữ liệu không hợp lệ.', errors: { sequence_no: ['Dữ liệu không hợp lệ.'] } })
+      if (action === 'beat') {
+        if (!segment) return send(res, 422, { message: 'Thiếu số thứ tự nhịp báo.', errors: { sequence_no: ['Thiếu số thứ tự nhịp báo.'] } })
+        if (enrollment.status === 'completed') return send(res, 409, { message: 'Bạn đã hoàn thành khóa học nên tiến độ học liệu không còn thay đổi.', code: 'enrollment_completed' })
+        if (session.status !== 'active') return send(res, 409, { message: 'Phiên xem video không còn hiệu lực.', code: `video_watch_session_${session.status}` })
+        if (segment.sequence_no <= session.lastSeq) return send(res, 200, { data: { result: 'duplicate', credited_seconds: 0, completed_now: false, progress: watchProgressResource(enrollment, material) } })
+        session.lastSeq = segment.sequence_no
+        const outcome = applyWatch(enrollment, material, segment.from_seconds, segment.to_seconds)
+        entry.credited = outcome.credited
+        return send(res, 200, { data: { result: outcome.result, credited_seconds: outcome.credited, completed_now: outcome.completedNow, progress: watchProgressResource(enrollment, material) } })
+      }
+      // close – idempotent; đoạn cuối chỉ cộng khi phiên còn active và sequence mới
+      let credited = 0
+      if (session.status === 'active') {
+        if (segment && segment.sequence_no > session.lastSeq && enrollment.status === 'in_progress') {
+          session.lastSeq = segment.sequence_no
+          credited = applyWatch(enrollment, material, segment.from_seconds, segment.to_seconds).credited
+        }
+        session.status = 'ended'
+      }
+      entry.credited = credited
+      return send(res, 200, { data: { status: session.status, credited_seconds: credited, progress: watchProgressResource(enrollment, material) } })
+    } finally {
+      if (action === 'beat') watchStats.inFlight--
+    }
+  }
+
   // ---- S3: học liệu và quiz (StudentCourseMaterialController, StudentCourseController::quizzes) ----
   // Khóa học phải xem được (CoursePolicy) và người gọi phải có enrollment của chính mình; học liệu ngừng sử dụng
   // chỉ xem được khi enrolled_at < retired_at (CourseDocumentPolicy); không đủ quyền / sai khóa học → 404.
@@ -584,7 +829,7 @@ createServer(async (req, res) => {
     }
     if (!enrollment) return send(res, 404, { message: 'Không tìm thấy học liệu.' })
     const canSee = (m) => canSeeFor(enrollment, m)
-    const resource = (m) => ({ id: m.id, course_id: m.course_id, title: m.title, material_type: m.material_type ?? 'document', original_name: `${m.title}.${m.file_type}`, mime_type: 'application/octet-stream', file_type: m.file_type, file_size: m.file_size, sort_order: m.sort_order, is_retired: m.retired_at !== null, has_content: m.content !== null, ...(control.injectFilePath ? { file_path: `course-materials/${m.course_id}/secret-${m.id}.${m.file_type}` } : {}), is_completed: completionOf(enrollment, m) !== null, completed_at: completionOf(enrollment, m)?.completed_at ?? null, counts_toward_progress: countsFor(enrollment, m) })
+    const resource = (m) => ({ id: m.id, course_id: m.course_id, title: m.title, material_type: m.material_type ?? 'document', original_name: `${m.title}.${m.file_type}`, mime_type: 'application/octet-stream', file_type: m.file_type, file_size: m.file_size, sort_order: m.sort_order, is_retired: m.retired_at !== null, has_content: m.content !== null, ...(control.injectFilePath ? { file_path: `course-materials/${m.course_id}/secret-${m.id}.${m.file_type}` } : {}), is_completed: completionOf(enrollment, m) !== null, completed_at: completionOf(enrollment, m)?.completed_at ?? null, counts_toward_progress: countsFor(enrollment, m), ...(m.video_id ? { video: { provider: 'youtube', video_id: m.video_id, duration_seconds: m.duration_seconds }, video_progress: watchNumbers(enrollment, m) } : {}) })
     if (parts.length === 2) {
       await sleep(control.materialsDelayMs)
       if (override(res, control.materials)) return

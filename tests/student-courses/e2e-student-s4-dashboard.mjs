@@ -57,6 +57,8 @@ const has = (s) => `(document.querySelector('main')?.innerText ?? '').includes($
 const calls = async (since, filter) => (await apiLog()).filter((l) => l.at >= since && filter(l))
 const isMine = (l) => l.method === 'GET' && l.path === '/api/student/my-courses'
 const isDocs = (l) => l.method === 'GET' && l.path === '/api/documents'
+// LEARNING-ALERTS-3: khối "Cảnh báo học tập" (kiểm thử chi tiết ở S10) – request hợp lệ của Tổng quan
+const isAlerts = (l) => l.method === 'GET' && l.path === '/api/student/learning-alerts'
 const section = (id) => `document.querySelector('section[aria-labelledby="${id}"]')`
 const COURSES = section('dashboard-courses-heading')
 const DOCS = section('dashboard-documents-heading')
@@ -103,7 +105,7 @@ try {
   await check('B1. my-courses gọi đúng 1 lần với page=1&per_page=50', mine.length === 1 && mine[0].query === '?page=1&per_page=50', mine.map((c) => c.query).join())
   await check('B2. documents gọi đúng 1 lần với page=1&per_page=5', docs.length === 1 && docs[0].query === '?page=1&per_page=5', docs.map((c) => c.query).join())
   await check('B3. Hai request được gửi độc lập, gần như đồng thời (<400ms)', mine[0] && docs[0] && Math.abs(mine[0].at - docs[0].at) < 400, `${Math.abs(mine[0]?.at - docs[0]?.at)}ms`)
-  const others = (await calls(t0, (l) => l.path.startsWith('/api/') && !isMine(l) && !isDocs(l) && l.path !== '/api/auth/me'))
+  const others = (await calls(t0, (l) => l.path.startsWith('/api/') && !isMine(l) && !isDocs(l) && !isAlerts(l) && l.path !== '/api/auth/me'))
   await check('B4. Không gọi API chi tiết/nội dung tài liệu, chi tiết khóa học hay API khác', others.length === 0, JSON.stringify(others.map((l) => l.path)))
 
   // ---- C. Khóa học đang học ----
