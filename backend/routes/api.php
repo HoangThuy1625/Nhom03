@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Student\StudentLearningGoalController;
 use App\Http\Controllers\Api\Student\StudentMaterialCompletionController;
 use App\Http\Controllers\Api\Student\StudentQuizController;
 use App\Http\Controllers\Api\Student\StudentQuizSubmissionController;
+use App\Http\Controllers\Api\Student\StudentStudyPlanController;
 use App\Http\Controllers\Api\Student\StudentVideoWatchController;
 use Illuminate\Support\Facades\Route;
 
@@ -74,6 +75,16 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('st
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::patch('/{goal}', 'update')->middleware('throttle:60,1')->name('update');
             Route::delete('/{goal}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+        });
+
+    // ROADMAP-B – lộ trình học cá nhân hóa do AI tạo (dữ liệu riêng của sinh viên; không có API admin)
+    Route::prefix('study-plans')->name('study-plans.')->controller(StudentStudyPlanController::class)
+        ->whereNumber('plan')->where(['task' => 's[0-9]{1,2}t[0-9]{1,2}'])->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:5,1')->name('store');
+            Route::get('/{plan}', 'show')->name('show');
+            Route::patch('/{plan}/tasks/{task}', 'updateTask')->middleware('throttle:120,1')->name('tasks.update');
+            Route::delete('/{plan}', 'destroy')->middleware('throttle:30,1')->name('destroy');
         });
 
     // P0.3-3C – chứng chỉ của chính sinh viên (chỉ đọc; CertificatePolicy, không phải của mình → 404)
