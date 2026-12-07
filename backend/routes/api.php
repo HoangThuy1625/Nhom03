@@ -9,11 +9,13 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DocumentExtractionController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\Student\StudentAnalyticsController;
 use App\Http\Controllers\Api\Student\StudentCertificateController;
 use App\Http\Controllers\Api\Student\StudentChatController;
 use App\Http\Controllers\Api\Student\StudentCourseController;
 use App\Http\Controllers\Api\Student\StudentCourseMaterialController;
 use App\Http\Controllers\Api\Student\StudentLearningAlertController;
+use App\Http\Controllers\Api\Student\StudentLearningGoalController;
 use App\Http\Controllers\Api\Student\StudentMaterialCompletionController;
 use App\Http\Controllers\Api\Student\StudentQuizController;
 use App\Http\Controllers\Api\Student\StudentQuizSubmissionController;
@@ -63,6 +65,16 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('st
 
     // LEARNING-ALERTS-2 – cảnh báo học tập của chính sinh viên (chỉ đọc, tính theo quy tắc mỗi lần gọi; không có API admin)
     Route::get('/learning-alerts', StudentLearningAlertController::class)->middleware('throttle:60,1')->name('learning-alerts');
+
+    // ANALYTICS-GOALS-A – thống kê tiến độ cá nhân (chỉ đọc) và mục tiêu học tập của chính sinh viên (không có API admin)
+    Route::get('/analytics', StudentAnalyticsController::class)->middleware('throttle:60,1')->name('analytics');
+    Route::prefix('learning-goals')->name('learning-goals.')->controller(StudentLearningGoalController::class)
+        ->whereNumber('goal')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+            Route::patch('/{goal}', 'update')->middleware('throttle:60,1')->name('update');
+            Route::delete('/{goal}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+        });
 
     // P0.3-3C – chứng chỉ của chính sinh viên (chỉ đọc; CertificatePolicy, không phải của mình → 404)
     Route::get('/certificates', [StudentCertificateController::class, 'index'])->name('certificates.index');
