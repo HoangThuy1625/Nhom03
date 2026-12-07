@@ -59,8 +59,9 @@ class OpenAiStudyPlanGenerator
             throw StudyPlanException::timeout();
         }
 
-        if ($response->status() === 429) {
-            throw StudyPlanException::providerBusy();
+        // 429 = hết hạn mức, 503 = model tạm thời quá tải: đều là lỗi nhất thời, sinh viên nên thử lại sau.
+        if (in_array($response->status(), [429, 503], true)) {
+            throw StudyPlanException::providerBusy($response->status());
         }
         if (! $response->successful()) {
             throw StudyPlanException::providerError($response->status());

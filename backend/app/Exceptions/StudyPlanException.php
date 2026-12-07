@@ -49,9 +49,9 @@ class StudyPlanException extends RuntimeException
         return new self(self::TIMEOUT, 'Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại.', 504);
     }
 
-    public static function providerBusy(): self
+    public static function providerBusy(int $httpStatus = 429): self
     {
-        return new self(self::PROVIDER_BUSY, 'Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút.', 503, ['provider_http_429']);
+        return new self(self::PROVIDER_BUSY, 'Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút.', 503, ["provider_http_{$httpStatus}"]);
     }
 
     public static function providerError(?int $httpStatus = null): self

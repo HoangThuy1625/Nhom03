@@ -329,6 +329,7 @@ class StudentStudyPlanApiTest extends TestCase
     {
         return [
             'quota 429' => [429, 503, 'ai_provider_busy'],
+            'overloaded 503' => [503, 503, 'ai_provider_busy'],
             'bad key 401' => [401, 502, 'ai_provider_error'],
             'server 500' => [500, 502, 'ai_provider_error'],
             'timeout' => [null, 504, 'ai_timeout'],
