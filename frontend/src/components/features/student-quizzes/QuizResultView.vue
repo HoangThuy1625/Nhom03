@@ -26,6 +26,9 @@ const props = defineProps({
   /** false = server trả 200 (bài nộp đã được ghi nhận trước đó, cùng mã lượt nộp) */
   created: { type: Boolean, default: true },
   backRoute: { type: Object, required: true },
+  backLabel: { type: String, default: 'Về danh sách quiz' },
+  /** Ghi chú cho lượt luyện tập; null → câu mặc định của quiz khóa học (đã hoàn thành khóa học) */
+  practiceNote: { type: String, default: null },
 })
 
 const ATTEMPT_TYPE_LABELS = {
@@ -140,8 +143,11 @@ function choiceState(answer, choice) {
         lượt nộp đó, không có bài nộp trùng.
       </BaseAlert>
       <BaseAlert v-if="result.attemptType === 'practice'" tone="info">
-        Đây là lượt luyện tập vì bạn đã hoàn thành khóa học. Kết quả luyện tập không thay đổi kết
-        quả hay chứng chỉ đã có.
+        <template v-if="practiceNote">{{ practiceNote }}</template>
+        <template v-else>
+          Đây là lượt luyện tập vì bạn đã hoàn thành khóa học. Kết quả luyện tập không thay đổi kết
+          quả hay chứng chỉ đã có.
+        </template>
       </BaseAlert>
       <CertificateStatusNotice v-else :enrollment="enrollmentAfterSubmit" />
 
@@ -185,9 +191,12 @@ function choiceState(answer, choice) {
         </dl>
       </div>
 
-      <BaseButton variant="secondary" icon-left="arrow_back" class="self-start" :to="backRoute">
-        Về danh sách quiz
-      </BaseButton>
+      <div class="flex flex-wrap gap-space-sm">
+        <BaseButton variant="secondary" icon-left="arrow_back" :to="backRoute">
+          {{ backLabel }}
+        </BaseButton>
+        <slot name="actions" />
+      </div>
     </section>
 
     <section class="flex flex-col gap-space-md" aria-labelledby="quiz-review-heading">

@@ -190,12 +190,14 @@ function toScore(value) {
 /**
  * StudentSubmissionResultResource – kết quả dựng từ snapshot đã lưu. Chỉ lấy các trường đã liệt kê (không token,
  * không user/enrollment). Kiểm tra nhất quán: số câu, vị trí 1…n, câu đúng = số is_correct, is_correct khớp lựa chọn.
+ *
+ * withCourse = false: bài làm quiz cá nhân (PersonalQuizSubmissionResource – không có course_id, luôn practice).
  */
-export function toQuizSubmissionResult(raw) {
+export function toQuizSubmissionResult(raw, { withCourse = true } = {}) {
   if (
     !raw ||
     !isPositiveInteger(raw.id) ||
-    !isPositiveInteger(raw.course_id) ||
+    (withCourse ? !isPositiveInteger(raw.course_id) : raw.attempt_type !== 'practice') ||
     !isPositiveInteger(raw.quiz_id) ||
     !ATTEMPT_TYPES.includes(raw.attempt_type) ||
     !Number.isInteger(raw.question_count) ||
@@ -223,7 +225,7 @@ export function toQuizSubmissionResult(raw) {
   }
   return {
     id: raw.id,
-    courseId: raw.course_id,
+    courseId: withCourse ? raw.course_id : null,
     quizId: raw.quiz_id,
     attemptType: raw.attempt_type,
     score: toScore(raw.score),

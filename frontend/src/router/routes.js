@@ -128,6 +128,21 @@ const appRoutes = [
     component: () => import('@/pages/quizzes/QuizzesPage.vue'),
     meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Luyện tập Quiz AI' },
   },
+  // QUIZ-CÁ-NHÂN C3 – làm/xem lại quiz cá nhân (backend: role:student + chỉ người tạo quiz)
+  {
+    path: '/quizzes/:quizId(\\d+)',
+    name: 'personal-quiz',
+    component: () => import('@/pages/quizzes/PersonalQuizTakePage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Làm quiz cá nhân' },
+  },
+  {
+    path: '/quizzes/:quizId(\\d+)/submissions/:submissionId(\\d+)',
+    name: 'personal-quiz-review',
+    component: () => import('@/pages/quizzes/PersonalQuizReviewPage.vue'),
+    props: true,
+    meta: { layout: 'app', requiresAuth: true, role: 'student', title: 'Xem lại bài làm' },
+  },
   {
     path: '/roadmap',
     name: 'roadmap',
