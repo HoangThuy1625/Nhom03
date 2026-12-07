@@ -33,12 +33,24 @@ class SubmissionsMigrationTest extends TestCase
 
     private const M2 = 'database/migrations/2026_11_29_000003_create_submission_answers_table.php';
 
+    /** Migration sau M1 (quiz cá nhân: enrollment_id nullable) – hoàn tác ở setUp để test đúng schema M1 để lại */
+    private const PERSONAL_PRACTICE = 'database/migrations/2026_12_07_000001_allow_personal_practice_submissions.php';
+
     private const ORIGINAL_COLUMNS = ['id', 'quiz_id', 'user_id', 'score', 'time_spent_seconds', 'submitted_at'];
 
     private const NEW_COLUMNS = [
         'enrollment_id', 'attempt_type', 'client_attempt_token', 'question_count_snapshot', 'correct_count',
         'created_at', 'updated_at',
     ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // RefreshDatabase chạy mọi migration; bỏ thay đổi của migration quiz cá nhân (chạy sau M1) để các test dưới đây
+        // kiểm tra đúng schema M1 tạo ra. Thực hiện trong transaction của từng test (SQLite DDL có transaction).
+        (require base_path(self::PERSONAL_PRACTICE))->down();
+    }
 
     // ---------- Schema sau M1 ----------
 
