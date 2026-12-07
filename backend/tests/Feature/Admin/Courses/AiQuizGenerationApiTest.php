@@ -208,7 +208,21 @@ class AiQuizGenerationApiTest extends TestCase
 
     public static function providerErrors(): array
     {
-        return ['401' => [401], '429' => [429], '500' => [500]];
+        return ['401' => [401], '500' => [500]];
+    }
+
+    #[DataProvider('busyProviderErrors')]
+    public function test_provider_busy_returns_503_ai_provider_busy(int $status): void
+    {
+        $this->fakeOpenAi(self::quizPayload(5), $status);
+
+        $this->generate()->assertStatus(503)->assertJsonPath('code', 'ai_provider_busy');
+        $this->assertSame(0, Quiz::count());
+    }
+
+    public static function busyProviderErrors(): array
+    {
+        return ['quota 429' => [429], 'overloaded 503' => [503]];
     }
 
     #[DataProvider('invalidOutputs')]

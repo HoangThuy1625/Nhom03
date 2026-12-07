@@ -17,6 +17,8 @@ class AiGenerationException extends RuntimeException
 
     public const PROVIDER_ERROR = 'ai_provider_error';
 
+    public const PROVIDER_BUSY = 'ai_provider_busy';
+
     public const INVALID_OUTPUT = 'ai_invalid_output';
 
     /**
@@ -39,6 +41,14 @@ class AiGenerationException extends RuntimeException
     public static function timeout(): self
     {
         return new self(self::TIMEOUT, 'Dịch vụ AI phản hồi quá lâu. Vui lòng thử lại.', 504);
+    }
+
+    /**
+     * Provider báo quá tải/hết hạn mức tạm thời (HTTP 429, 503) – lỗi nhất thời, người dùng nên thử lại sau.
+     */
+    public static function providerBusy(int $httpStatus): self
+    {
+        return new self(self::PROVIDER_BUSY, 'Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút.', 503, ["provider_http_{$httpStatus}"]);
     }
 
     public static function providerError(?int $httpStatus = null): self

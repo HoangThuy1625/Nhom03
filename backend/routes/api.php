@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\Student\StudentCourseMaterialController;
 use App\Http\Controllers\Api\Student\StudentLearningAlertController;
 use App\Http\Controllers\Api\Student\StudentLearningGoalController;
 use App\Http\Controllers\Api\Student\StudentMaterialCompletionController;
+use App\Http\Controllers\Api\Student\StudentPersonalQuizController;
 use App\Http\Controllers\Api\Student\StudentQuizController;
 use App\Http\Controllers\Api\Student\StudentQuizSubmissionController;
 use App\Http\Controllers\Api\Student\StudentStudyPlanController;
@@ -85,6 +86,19 @@ Route::middleware(['auth:sanctum', 'role:student'])->prefix('student')->name('st
             Route::get('/{plan}', 'show')->name('show');
             Route::patch('/{plan}/tasks/{task}', 'updateTask')->middleware('throttle:120,1')->name('tasks.update');
             Route::delete('/{plan}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+        });
+
+    // QUIZ-CÁ-NHÂN C2 – quiz cá nhân do AI tạo, chỉ người tạo truy cập (bài làm practice, không gắn enrollment)
+    Route::prefix('personal-quizzes')->name('personal-quizzes.')->controller(StudentPersonalQuizController::class)
+        ->where(['quiz' => '[0-9]+', 'submission' => '[0-9]+'])->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/sources', 'sources')->name('sources');
+            Route::post('/', 'store')->middleware('throttle:5,1')->name('store');
+            Route::get('/{quiz}', 'show')->name('show');
+            Route::delete('/{quiz}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::post('/{quiz}/submissions', 'submit')->middleware('throttle:30,1')->name('submissions.store');
+            Route::get('/{quiz}/submissions', 'history')->name('submissions.index');
+            Route::get('/{quiz}/submissions/{submission}', 'showSubmission')->name('submissions.show');
         });
 
     // P0.3-3C – chứng chỉ của chính sinh viên (chỉ đọc; CertificatePolicy, không phải của mình → 404)

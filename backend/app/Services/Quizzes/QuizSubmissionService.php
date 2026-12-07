@@ -153,7 +153,9 @@ class QuizSubmissionService
         ksort($stored);
         ksort($sent);
 
-        $equivalent = $this->parseId($courseId) === (int) $submission->enrollment->course_id
+        // Bài quiz cá nhân (không enrollment) cùng token → không phải bài của API quiz khóa học → xung đột, không lỗi 500
+        $equivalent = $submission->enrollment !== null
+            && $this->parseId($courseId) === (int) $submission->enrollment->course_id
             && $this->parseId($quizId) === (int) $submission->quiz_id
             && (int) $data['time_spent_seconds'] === $submission->time_spent_seconds
             && count($sent) === count($data['answers']) // question_id trùng trong request → xung đột
