@@ -5,9 +5,11 @@ import BaseAlert from '@/components/base/BaseAlert.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import BaseCard from '@/components/base/BaseCard.vue'
 import EmptyState from '@/components/base/EmptyState.vue'
+import MaterialIcon from '@/components/base/MaterialIcon.vue'
 import SkeletonBlock from '@/components/base/SkeletonBlock.vue'
 import StatusChip from '@/components/base/StatusChip.vue'
 import DocumentFileIcon from '@/components/features/documents/DocumentFileIcon.vue'
+import { formatVideoDuration, VIDEO_MATERIAL } from '@/config/documentTypes'
 import {
   detachMaterial,
   extractMaterial,
@@ -23,6 +25,7 @@ import AttachMaterialDialog from './AttachMaterialDialog.vue'
 import ConfirmActionDialog from './ConfirmActionDialog.vue'
 import MaterialContentDialog from './MaterialContentDialog.vue'
 import MaterialUploadForm from './MaterialUploadForm.vue'
+import MaterialVideoForm from './MaterialVideoForm.vue'
 
 /**
  * Học liệu của khóa học (P0.2b-3). Phân biệt rõ:
@@ -194,6 +197,12 @@ function onUploaded(material) {
   refreshAfterChange(`Đã tải lên “${material.title}”.`)
 }
 
+function onVideoAdded(material) {
+  refreshAfterChange(`Đã thêm video “${material.title}”.`)
+}
+
+const isVideo = (material) => material.materialType === 'video'
+
 function onAttached(material) {
   refreshAfterChange(`Đã gắn “${material.title}” vào khóa học.`)
 }
@@ -243,7 +252,7 @@ function onAttached(material) {
         v-else-if="materials.length === 0"
         icon="folder_open"
         title="Chưa có học liệu"
-        description="Tải học liệu mới hoặc gắn học liệu đã có. Khóa học cần ít nhất một học liệu đang sử dụng để công bố."
+        description="Tải học liệu mới, thêm video YouTube hoặc gắn học liệu đã có. Khóa học cần ít nhất một học liệu đang sử dụng để công bố."
       />
       <ul v-else class="flex flex-col gap-space-sm">
         <li
@@ -253,21 +262,37 @@ function onAttached(material) {
           :class="material.isRetired ? 'opacity-80' : ''"
         >
           <div class="flex min-w-0 flex-1 items-start gap-space-sm">
-            <DocumentFileIcon :type="material.fileType" />
+            <MaterialIcon
+              v-if="isVideo(material)"
+              :name="VIDEO_MATERIAL.icon"
+              :size="24"
+              :class="['shrink-0', VIDEO_MATERIAL.iconClass]"
+            />
+            <DocumentFileIcon v-else :type="material.fileType" />
             <div class="min-w-0 flex-1">
               <p class="truncate font-label-lg text-label-lg text-on-surface">
                 {{ material.title }}
               </p>
               <p class="truncate font-body-sm text-body-sm text-on-surface-variant">
-                {{ material.originalName }} · {{ formatFileSize(material.fileSize) }} · Gắn
-                {{ formatDateTime(material.attachedAt) }}
+                <template v-if="isVideo(material)">
+                  {{ VIDEO_MATERIAL.label }} YouTube ·
+                  {{ formatVideoDuration(material.video?.durationSeconds ?? Number.NaN) }}
+                </template>
+                <template v-else>
+                  {{ material.originalName }} · {{ formatFileSize(material.fileSize) }}
+                </template>
+                · Gắn {{ formatDateTime(material.attachedAt) }}
               </p>
               <div class="mt-1 flex flex-wrap gap-space-xs">
                 <StatusChip v-if="material.isRetired" tone="warning" icon="block"
                   >Đã ngừng sử dụng</StatusChip
                 >
                 <StatusChip v-else tone="success" icon="check_circle">Đang sử dụng</StatusChip>
-                <StatusChip :tone="material.hasContent ? 'info' : 'neutral'" icon="article">
+                <StatusChip
+                  v-if="!isVideo(material)"
+                  :tone="material.hasContent ? 'info' : 'neutral'"
+                  icon="article"
+                >
                   {{ material.hasContent ? 'Đã trích xuất' : 'Chưa có nội dung' }}
                 </StatusChip>
               </div>
@@ -307,7 +332,7 @@ function onAttached(material) {
               Lưu
             </BaseButton>
             <BaseButton
-              v-if="!material.hasContent && !material.isRetired"
+              v-if="!isVideo(material) && !material.hasContent && !material.isRetired"
               size="sm"
               variant="soft"
               icon-left="text_snippet"
@@ -316,8 +341,17 @@ function onAttached(material) {
             >
               Trích xuất
             </BaseButton>
+            <a
+              v-if="isVideo(material) && material.video?.videoUrl"
+              :href="material.video.videoUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex h-9 items-center gap-1 rounded-lg px-space-sm font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-high"
+            >
+              <MaterialIcon name="open_in_new" :size="16" />Mở trên YouTube
+            </a>
             <BaseButton
-              v-if="material.hasContent"
+              v-if="!isVideo(material) && material.hasContent"
               size="sm"
               variant="ghost"
               icon-left="visibility"
@@ -353,8 +387,9 @@ function onAttached(material) {
       </ul>
     </BaseCard>
 
-    <BaseCard>
+    <BaseCard class="flex flex-col gap-space-md">
       <MaterialUploadForm :course-id="courseId" @uploaded="onUploaded" />
+      <MaterialVideoForm :course-id="courseId" @added="onVideoAdded" />
     </BaseCard>
 
     <ConfirmActionDialog

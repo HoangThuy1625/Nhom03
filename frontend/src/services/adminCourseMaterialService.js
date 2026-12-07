@@ -8,6 +8,8 @@ import http from './http'
  *
  *   GET    /admin/courses/{c}/materials                       → { data: Material[] } (kể cả đã ngừng sử dụng)
  *   POST   /admin/courses/{c}/materials   multipart { file, title?, sort_order? } → 201 { data: Material }
+ *   POST   /admin/courses/{c}/materials/videos  { title, youtube_url, duration_seconds, sort_order? } → 201 { data: Material }
+ *          (video YouTube; thời lượng do admin nhập; được phép cả sau khi có enrollment)
  *   POST   /admin/courses/{c}/materials/attach  { document_id, sort_order? } → 201 { data: Material }
  *          (chỉ học liệu khóa học đã có; khóa học chưa có enrollment; 409 course_material_already_attached)
  *   GET    /admin/courses/{c}/materials/{d}                   → { data: Material + extraction_status/error }
@@ -49,6 +51,13 @@ function toMaterial(raw) {
       : null,
     retiredReason: raw.retired_reason ?? null,
     hasContent: raw.has_content === true,
+    video: raw.video
+      ? {
+          videoId: raw.video.video_id ?? '',
+          videoUrl: raw.video.video_url ?? '',
+          durationSeconds: Number(raw.video.duration_seconds) || 0,
+        }
+      : null,
     extractionStatus: raw.extraction_status ?? null,
     extractionError: raw.extraction_error ?? null,
     attachedAt: raw.attached_at ?? null,
@@ -85,6 +94,24 @@ export async function uploadMaterial(courseId, { file, title, sortOrder }, onPro
       if (onProgress && event.total) onProgress(Math.round((event.loaded * 100) / event.total))
     },
   })
+  return toMaterial(body?.data)
+}
+
+/**
+ * @param {{ title: string, youtubeUrl: string, durationSeconds: number, sortOrder?: number|null }} payload
+ */
+export async function addVideoMaterial(
+  courseId,
+  { title, youtubeUrl, durationSeconds, sortOrder },
+) {
+  await ensureCsrf()
+  const payload = {
+    title: title.trim(),
+    youtube_url: youtubeUrl.trim(),
+    duration_seconds: durationSeconds,
+  }
+  if (Number.isInteger(sortOrder)) payload.sort_order = sortOrder
+  const { data: body } = await http.post(materialsPath(courseId, '/videos'), payload)
   return toMaterial(body?.data)
 }
 
