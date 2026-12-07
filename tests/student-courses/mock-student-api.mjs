@@ -1,4 +1,4 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4 (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4, S11 (Thống kê & Mục tiêu) (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
 // không phải code production. S5.4d mô phỏng StudentQuizController, StudentQuizSubmissionController, SubmitQuizRequest,
 // QuizSubmissionService (tra token → replay 200 / 409 → 404 / 422 → 201) và QuizGrader.
 // P2-3 (S6) mô phỏng EnrollmentProgressCalculator (công thức C1 + mốc progress_scope_link_id), khối `progress` của
@@ -24,6 +24,7 @@ let courses, enrollments, control, log, nextEnrollmentId, materials, quizzes, do
 let quizQuestions, submissions, nextSubmissionId, completions, certificates, nextCertificateId
 let watchSessions, watchProgress, watchLog, watchStats
 let chatConversations, nextChatConversationId, nextChatMessageId, chatStats
+let goals, nextGoalId
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -153,6 +154,17 @@ function reset() {
   // LEARNING-ALERTS-3 (S10) – GET /api/student/learning-alerts (StudentLearningAlertController). Mặc định 'empty' ([])
   // để không ảnh hưởng các kịch bản khác mở /dashboard; 'normal' trả learningAlertsFixture() (dữ liệu GIẢ LẬP).
   Object.assign(control, { learningAlerts: 'empty', learningAlertsDelayMs: 0 })
+  // ANALYTICS-GOALS-A (S11) – GET /api/student/analytics (StudentAnalyticsService) và CRUD /api/student/learning-goals
+  // (StudentLearningGoalController). Số liệu là dữ liệu GIẢ LẬP. analytics: 'normal' | 'empty' (sinh viên mới) | override.
+  // goals: mục tiêu của sinh viên thử + một mục tiêu của người khác (→ 404). goalWriteQueue: chế độ cho từng lần ghi.
+  goals = [
+    { id: 7001, user_id: 99, goal: 'Mục tiêu của người khác', start_date: vnDate(-10), end_date: vnDate(10), status: 'in_progress' },
+    { id: 7002, user_id: student.id, goal: 'Hoàn thành khóa Cơ sở dữ liệu', start_date: vnDate(-20), end_date: vnDate(-2), status: 'in_progress' },
+    { id: 7003, user_id: student.id, goal: 'Đạt điểm quiz từ 80 trở lên', start_date: vnDate(-5), end_date: vnDate(10), status: 'in_progress' },
+    { id: 7004, user_id: student.id, goal: 'Đọc xong tài liệu chương 1', start_date: vnDate(-30), end_date: vnDate(-15), status: 'done' },
+  ]
+  nextGoalId = 7100
+  Object.assign(control, { analytics: 'normal', analyticsDelayMs: 0, goalsList: 'normal', goalsDelayMs: 0, goalWriteQueue: [], goalWriteDelayMs: 0 })
   log = []
 }
 
@@ -171,6 +183,77 @@ function learningAlertsFixture() {
     { type: 'materials_incomplete', severity: 'medium', course: course(20), message: '<img src=x onerror="window.__xss=1"><b>Học liệu</b> chưa đủ.', data: {}, action: { type: 'open_course', course_id: 2 } },
     { type: 'low_score', severity: 'high', course: course(20), message: 'Hành động không hỗ trợ.', data: {}, action: { type: 'open_url', course_id: 20, url: 'https://evil.example' } },
   ]
+}
+/** Ngày theo giờ Việt Nam (YYYY-MM-DD), lệch offset ngày so với hôm nay – như LocalCalendar của backend */
+function vnDate(offset = 0) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(Date.now() + offset * 86400000))
+}
+const dayDiff = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+
+/** LearningGoalResource */
+function goalResource(g) {
+  const inProgress = g.status === 'in_progress'
+  const left = dayDiff(vnDate(0), g.end_date)
+  return { id: g.id, goal: g.goal, start_date: g.start_date, end_date: g.end_date, status: g.status, is_overdue: inProgress && left < 0, days_left: inProgress ? left : null, created_at: iso(100), updated_at: iso(10) }
+}
+
+/** Kiểm tra như StoreLearningGoalRequest / UpdateLearningGoalRequest (+ so với giá trị hiện có khi sửa) */
+function goalErrors(body, existing) {
+  const errors = {}
+  const has = (k) => Object.prototype.hasOwnProperty.call(body, k)
+  const date = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  if (!existing || has('goal')) {
+    const text = typeof body.goal === 'string' ? body.goal.trim() : ''
+    if (!text) errors.goal = ['Vui lòng nhập nội dung mục tiêu.']
+    else if (text.length < 3) errors.goal = ['Nội dung mục tiêu cần ít nhất 3 ký tự.']
+    else if (text.length > 255) errors.goal = ['Nội dung mục tiêu tối đa 255 ký tự.']
+  }
+  if ((!existing || has('start_date')) && !date(body.start_date)) errors.start_date = ['Ngày bắt đầu không hợp lệ.']
+  if ((!existing || has('end_date')) && !date(body.end_date)) errors.end_date = ['Ngày kết thúc không hợp lệ.']
+  if (has('status') && !['in_progress', 'done', 'cancelled'].includes(body.status)) errors.status = ['Trạng thái mục tiêu không hợp lệ.']
+  if (!errors.start_date && !errors.end_date) {
+    const start = body.start_date ?? existing?.start_date
+    const end = body.end_date ?? existing?.end_date
+    if (end < start) errors.end_date = ['Ngày kết thúc phải từ ngày bắt đầu trở đi.']
+  }
+  return errors
+}
+
+/** Thống kê GIẢ LẬP theo hợp đồng StudentAnalyticsService::forStudent; khối goals tính từ kho mục tiêu của mock */
+function analyticsFixture(empty) {
+  const mine = goals.filter((g) => g.user_id === student.id)
+  const goalCounts = {
+    in_progress: mine.filter((g) => g.status === 'in_progress').length,
+    done: mine.filter((g) => g.status === 'done').length,
+    cancelled: mine.filter((g) => g.status === 'cancelled').length,
+    overdue: mine.filter((g) => goalResource(g).is_overdue).length,
+  }
+  const activity = Array.from({ length: 7 }, (_, i) => ({ date: vnDate(i - 6), quiz_attempts: 0, materials_completed: 0, study_seconds: 0 }))
+  if (empty) {
+    return { courses: { enrolled: 0, in_progress: 0, completed: 0 }, materials: { completed: 0, total: 0 }, quizzes: { attempts: 0, official_attempts: 0, practice_attempts: 0, average_score: null, best_score: null }, certificates: { issued: 0 }, study_time: { quiz_seconds: 0, video_seconds: 0, total_seconds: 0 }, score_history: [], activity, course_progress: [], goals: goalCounts, generated_at: iso(0) }
+  }
+  const seconds = [0, 1800, 0, 2700, 600, 0, 4200]
+  const quizCounts = [0, 1, 0, 2, 1, 0, 1]
+  activity.forEach((d, i) => Object.assign(d, { study_seconds: seconds[i], quiz_attempts: quizCounts[i], materials_completed: i === 6 ? 2 : i === 3 ? 1 : 0 }))
+  const scores = [[40, 'official'], [55, 'official'], [72.5, 'official'], [90, 'official'], [100, 'practice']]
+  const score_history = scores.map(([score, attempt_type], i) => ({ id: 900 + i, submitted_at: iso((scores.length - i) * 1440), score, attempt_type, quiz: { id: 301, title: 'Quiz chương 1' }, course: { id: 2, title: courses.get(2).title } }))
+  return {
+    courses: { enrolled: 3, in_progress: 2, completed: 1 },
+    materials: { completed: 7, total: 10 },
+    quizzes: { attempts: 5, official_attempts: 4, practice_attempts: 1, average_score: 64.38, best_score: 90 },
+    certificates: { issued: 1 },
+    study_time: { quiz_seconds: 1500, video_seconds: 8100, total_seconds: 9600 },
+    score_history,
+    activity,
+    course_progress: [
+      { course: { id: 2, title: courses.get(2).title }, status: 'in_progress', material_percent: 50, materials_completed: 2, materials_total: 4, best_score: 90, official_attempts: 4, enrolled_at: iso(9000), completed_at: null },
+      { course: { id: 5, title: courses.get(5).title }, status: 'completed', material_percent: 100, materials_completed: 3, materials_total: 3, best_score: null, official_attempts: 0, enrolled_at: iso(20000), completed_at: iso(5000) },
+      { course: { id: 7, title: courses.get(7).title }, status: 'in_progress', material_percent: null, materials_completed: 0, materials_total: 0, best_score: null, official_attempts: 0, enrolled_at: iso(100), completed_at: null },
+    ],
+    goals: goalCounts,
+    generated_at: iso(0),
+  }
 }
 function maxLinkId(courseId) {
   return materials.filter((m) => m.course_id === courseId).reduce((max, m) => Math.max(max, m.link_id ?? 0), 0)
@@ -356,7 +439,7 @@ function send(res, status, body, cookies = [], headers = {}) {
     'Access-Control-Allow-Origin': ORIGIN,
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Headers': 'Content-Type, Accept, X-XSRF-TOKEN, X-Requested-With',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'Access-Control-Expose-Headers': 'Retry-After',
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(cookies.length ? { 'Set-Cookie': cookies } : {}),
@@ -403,6 +486,7 @@ createServer(async (req, res) => {
   // P2-3 – trạng thái hoàn thành đã lưu, để kiểm thử xác nhận không có bản ghi trùng
   if (url.pathname === '/__completions') return send(res, 200, [...completions.entries()].map(([key, value]) => ({ key, ...value })))
   // P0.5c V-4B – nhật ký request theo dõi xem video, phiên, tiến độ và số request nhịp báo đồng thời tối đa
+  if (url.pathname === '/__goals') return send(res, 200, goals)
   if (url.pathname === '/__chat') return send(res, 200, { conversations: chatConversations, stats: chatStats })
   if (url.pathname === '/__watch') return send(res, 200, { log: watchLog, sessions: [...watchSessions.values()], progress: Object.fromEntries(watchProgress), maxConcurrent: watchStats.maxConcurrent })
   if (url.pathname === '/__control') {
@@ -516,6 +600,46 @@ createServer(async (req, res) => {
     await sleep(control.learningAlertsDelayMs)
     if (override(res, control.learningAlerts)) return
     return send(res, 200, { data: control.learningAlerts === 'empty' ? [] : learningAlertsFixture() })
+  }
+  // ---- ANALYTICS-GOALS-A (S11): GET /api/student/analytics – chỉ đọc, role:student ----
+  if (url.pathname === '/api/student/analytics' && req.method === 'GET') {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    await sleep(control.analyticsDelayMs)
+    if (override(res, control.analytics)) return
+    return send(res, 200, { data: analyticsFixture(control.analytics === 'empty') })
+  }
+  // ---- ANALYTICS-GOALS-A (S11): /api/student/learning-goals[/{id}] – role:student; của người khác → 404 ----
+  const goalMatch = url.pathname.match(/^\/api\/student\/learning-goals(?:\/(\d+))?$/)
+  if (goalMatch) {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    const id = goalMatch[1] ? Number(goalMatch[1]) : null
+    const sortGoals = (a, b) => (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) || a.end_date.localeCompare(b.end_date) || b.id - a.id
+    if (id === null && req.method === 'GET') {
+      await sleep(control.goalsDelayMs)
+      if (override(res, control.goalsList)) return
+      return send(res, 200, { data: goals.filter((g) => g.user_id === student.id).sort(sortGoals).map(goalResource) })
+    }
+    if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+    await sleep(control.goalWriteDelayMs)
+    if (override(res, control.goalWriteQueue.shift())) return
+    const body = raw ? JSON.parse(raw) : {}
+    if (id === null && req.method === 'POST') {
+      const errors = goalErrors(body, null)
+      if (Object.keys(errors).length) return send(res, 422, { message: Object.values(errors)[0][0], errors })
+      const goal = { id: nextGoalId++, user_id: student.id, goal: body.goal.trim(), start_date: body.start_date, end_date: body.end_date, status: 'in_progress' }
+      goals.push(goal)
+      return send(res, 201, { data: goalResource(goal) })
+    }
+    const owned = goals.find((g) => g.id === id && g.user_id === student.id)
+    if (id !== null && (req.method === 'PATCH' || req.method === 'DELETE')) {
+      if (!owned) return send(res, 404, { message: 'Không tìm thấy mục tiêu học tập.' })
+      if (req.method === 'DELETE') { goals = goals.filter((g) => g !== owned); return send(res, 204) }
+      const errors = goalErrors(body, owned)
+      if (Object.keys(errors).length) return send(res, 422, { message: Object.values(errors)[0][0], errors })
+      for (const key of ['goal', 'start_date', 'end_date', 'status']) if (key in body) owned[key] = key === 'goal' ? body.goal.trim() : body[key]
+      return send(res, 200, { data: goalResource(owned) })
+    }
+    return send(res, 405, { message: 'Method not allowed' })
   }
   // ---- P0.3-3C (S7): GET /api/student/certificates[/{id}] (StudentCertificateController) ----
   const certificateMatch = url.pathname.match(/^\/api\/student\/certificates(?:\/([^/]+))?$/)
