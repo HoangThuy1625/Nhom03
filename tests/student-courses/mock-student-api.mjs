@@ -1,4 +1,4 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4, S11 (Thống kê & Mục tiêu), S12 (Lộ trình AI) (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4, S11 (Thống kê & Mục tiêu), S12 (Lộ trình AI), S13 (Quiz AI cá nhân) (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
 // không phải code production. S5.4d mô phỏng StudentQuizController, StudentQuizSubmissionController, SubmitQuizRequest,
 // QuizSubmissionService (tra token → replay 200 / 409 → 404 / 422 → 201) và QuizGrader.
 // P2-3 (S6) mô phỏng EnrollmentProgressCalculator (công thức C1 + mốc progress_scope_link_id), khối `progress` của
@@ -26,6 +26,7 @@ let watchSessions, watchProgress, watchLog, watchStats
 let chatConversations, nextChatConversationId, nextChatMessageId, chatStats
 let goals, nextGoalId
 let studyPlans, nextStudyPlanId
+let personalSources, personalQuizzes, nextPersonalQuizId
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -175,6 +176,22 @@ function reset() {
   ]
   nextStudyPlanId = 8100
   Object.assign(control, { studyPlansList: 'normal', studyPlansDelayMs: 0, studyPlanDetail: 'normal', planGenerateQueue: [], planGenerateDelayMs: 0, planTaskQueue: [], remainingGenerations: 10, maxPlans: 20 })
+  // QUIZ-CÁ-NHÂN (S13) – /api/student/personal-quizzes (StudentPersonalQuizController). Đề là dữ liệu GIẢ LẬP, KHÔNG gọi
+  // AI: POST dựng đề mẫu (simulatedPersonalQuiz). Bài làm lưu chung mảng `submissions` với course_id null, attempt_type
+  // practice (như enrollment_id NULL ở backend) nên mã lượt nộp là duy nhất theo người dùng trên cả hai loại quiz.
+  //   Nguồn: 1 tài liệu cá nhân + 1 học liệu của khóa học 2 (đã ghi danh). Quiz 9001 của người khác (→ 404); 9002 của
+  //   sinh viên thử (nguồn còn); 9003 của sinh viên thử có tài liệu nguồn đã bị xóa (available false).
+  personalSources = [
+    { document_id: 4101, title: 'Ghi chú SQL của tôi', kind: 'personal', course: null },
+    { document_id: 4201, title: 'Chương 1 – Mô hình quan hệ', kind: 'course', course: { id: 2, title: courses.get(2).title } },
+  ]
+  personalQuizzes = [
+    simulatedPersonalQuiz(9001, 99, { document_id: 4101, title: 'Quiz của người khác', question_count: 5 }, iso(30)),
+    simulatedPersonalQuiz(9002, student.id, { document_id: 4101, title: 'Ôn tập: Ghi chú SQL của tôi', question_count: 5 }, iso(240)),
+    simulatedPersonalQuiz(9003, student.id, { document_id: 4999, title: 'Quiz từ tài liệu đã xóa', question_count: 6, source_title: 'Tài liệu cũ', available: false }, iso(3000)),
+  ]
+  nextPersonalQuizId = 9100
+  Object.assign(control, { personalQuizList: 'normal', personalQuizListDelayMs: 0, personalQuizSources: 'normal', personalQuizDetail: 'normal', personalQuizGenerateQueue: [], personalQuizGenerateDelayMs: 0, personalQuizRemaining: 10, maxPersonalQuizzes: 30, personalSubmitQueue: [], personalHistory: 'normal' })
   log = []
 }
 
@@ -193,6 +210,25 @@ function learningAlertsFixture() {
     { type: 'materials_incomplete', severity: 'medium', course: course(20), message: '<img src=x onerror="window.__xss=1"><b>Học liệu</b> chưa đủ.', data: {}, action: { type: 'open_course', course_id: 2 } },
     { type: 'low_score', severity: 'high', course: course(20), message: 'Hành động không hỗ trợ.', data: {}, action: { type: 'open_url', course_id: 20, url: 'https://evil.example' } },
   ]
+}
+/** Quiz cá nhân GIẢ LẬP (không gọi AI): đáp án đúng xoay vòng A–D; câu 1 có HTML để kiểm tra hiển thị an toàn */
+function simulatedPersonalQuiz(id, userId, input, createdAt) {
+  const KEYS = ['A', 'B', 'C', 'D']
+  const source = personalSources.find((s) => s.document_id === input.document_id)
+  return {
+    id, user_id: userId, deleted: false, created_at: createdAt,
+    title: input.title ?? `Ôn tập: ${source?.title ?? 'Tài liệu'}`,
+    document_id: input.document_id,
+    source_title: input.source_title ?? source?.title ?? null,
+    available: input.available ?? true,
+    questions: Array.from({ length: input.question_count }, (_, i) => ({
+      id: id * 100 + i + 1,
+      content: i === 0 ? 'Câu 1: Mệnh đề <b>WHERE</b> dùng để làm gì?' : `Câu hỏi ${i + 1} (giả lập) của quiz ${id}?`,
+      choices: KEYS.map((key) => ({ key, text: `Phương án ${key} – câu ${i + 1}` })),
+      correct: KEYS[i % 4],
+      explanation: `Giải thích câu ${i + 1}: đáp án đúng là ${KEYS[i % 4]}.`,
+    })),
+  }
 }
 /** Ngày theo giờ Việt Nam (YYYY-MM-DD), lệch offset ngày so với hôm nay – như LocalCalendar của backend */
 function vnDate(offset = 0) {
@@ -569,6 +605,7 @@ createServer(async (req, res) => {
   // P0.5c V-4B – nhật ký request theo dõi xem video, phiên, tiến độ và số request nhịp báo đồng thời tối đa
   if (url.pathname === '/__goals') return send(res, 200, goals)
   if (url.pathname === '/__plans') return send(res, 200, studyPlans)
+  if (url.pathname === '/__personal-quizzes') return send(res, 200, personalQuizzes.map((q) => ({ id: q.id, user_id: q.user_id, title: q.title, deleted: q.deleted, document_id: q.document_id, question_count: q.questions.length })))
   if (url.pathname === '/__chat') return send(res, 200, { conversations: chatConversations, stats: chatStats })
   if (url.pathname === '/__watch') return send(res, 200, { log: watchLog, sessions: [...watchSessions.values()], progress: Object.fromEntries(watchProgress), maxConcurrent: watchStats.maxConcurrent })
   if (url.pathname === '/__control') {
@@ -720,6 +757,121 @@ createServer(async (req, res) => {
       if (Object.keys(errors).length) return send(res, 422, { message: Object.values(errors)[0][0], errors })
       for (const key of ['goal', 'start_date', 'end_date', 'status']) if (key in body) owned[key] = key === 'goal' ? body.goal.trim() : body[key]
       return send(res, 200, { data: goalResource(owned) })
+    }
+    return send(res, 405, { message: 'Method not allowed' })
+  }
+  // ---- QUIZ-CÁ-NHÂN (S13): /api/student/personal-quizzes[/sources | /{quiz}[/submissions[/{submission}]]] – role:student;
+  // chỉ người tạo truy cập, còn lại (kể cả đã xóa mềm) → 404 ----
+  const pqMatch = url.pathname.match(/^\/api\/student\/personal-quizzes(?:\/(sources|\d+)(?:\/(submissions)(?:\/(\d+))?)?)?$/)
+  if (pqMatch) {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    const PQ_NOT_FOUND = { message: 'Không tìm thấy quiz cá nhân.' }
+    const SOURCE_INVALID = 'Tài liệu nguồn không hợp lệ hoặc bạn không có quyền dùng tài liệu này.'
+    const mine = () => personalQuizzes.filter((q) => q.user_id === student.id && !q.deleted)
+    const subsOf = (q) => submissions.filter((s) => s.user_id === student.id && s.course_id === null && s.quiz_id === q.id)
+    const stats = (q) => {
+      const list = subsOf(q).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at) || b.id - a.id)
+      return { attempts: list.length, best_score: list.length ? list.map((s) => s.score).sort((a, b) => Number(b) - Number(a))[0] : null, last_score: list[0]?.score ?? null, last_submitted_at: list[0]?.submitted_at ?? null }
+    }
+    const pqResource = (q, withQuestions = false) => ({
+      id: q.id, title: q.title, question_count: q.questions.length,
+      source: { document_id: q.document_id, title: q.source_title, available: q.available },
+      ai_model: 'gemini-3.5-flash-lite (giả lập)', created_at: q.created_at, stats: stats(q),
+      ...(withQuestions ? { questions: q.questions.map((x, i) => ({ id: x.id, position: i + 1, content: x.content, choices: x.choices })) } : {}),
+    })
+    const subResource = (s, withAnswers = true) => ({ id: s.id, quiz_id: s.quiz_id, attempt_type: s.attempt_type, score: s.score, correct_count: s.correct_count, question_count: s.question_count, time_spent_seconds: s.time_spent_seconds, submitted_at: s.submitted_at, ...(withAnswers ? { answers: s.answers } : {}) })
+    const seg = pqMatch[1] ?? null
+    const quizKey = seg && seg !== 'sources' ? Number(seg) : null
+    const isSubs = pqMatch[2] === 'submissions'
+    const subId = pqMatch[3] ? Number(pqMatch[3]) : null
+    const owned = quizKey !== null ? mine().find((q) => q.id === quizKey) ?? null : null
+
+    if (seg === null && req.method === 'GET') {
+      await sleep(control.personalQuizListDelayMs)
+      if (override(res, control.personalQuizList)) return
+      const list = control.personalQuizList === 'empty' ? [] : mine().sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+      return send(res, 200, { data: list.map((q) => pqResource(q)), meta: { max_quizzes: control.maxPersonalQuizzes, daily_limit: 10, remaining_generations: control.personalQuizRemaining } })
+    }
+    if (seg === 'sources' && req.method === 'GET' && !isSubs) {
+      if (override(res, control.personalQuizSources)) return
+      return send(res, 200, { data: control.personalQuizSources === 'empty' ? [] : personalSources })
+    }
+    if (quizKey !== null && !isSubs && req.method === 'GET') {
+      if (override(res, control.personalQuizDetail)) return
+      return owned ? send(res, 200, { data: pqResource(owned, true) }) : send(res, 404, PQ_NOT_FOUND)
+    }
+    if (quizKey !== null && isSubs && req.method === 'GET') {
+      if (override(res, control.personalHistory)) return
+      if (!owned) return send(res, 404, PQ_NOT_FOUND)
+      if (subId === null) return send(res, 200, { data: subsOf(owned).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at) || b.id - a.id).map((s) => subResource(s, false)) })
+      const found = subsOf(owned).find((s) => s.id === subId)
+      return found ? send(res, 200, { data: subResource(found) }) : send(res, 404, { message: 'Không tìm thấy bài làm.' })
+    }
+
+    if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+    let body = null
+    try { body = raw ? JSON.parse(raw) : {} } catch { /* body không phải JSON */ }
+    const fail = (field, message) => send(res, 422, { message, errors: { [field]: [message] } })
+
+    if (seg === null && req.method === 'POST') {
+      // StorePersonalQuizRequest → resolveSource → ensureBelowLimit → RateLimiter → AI (giả lập)
+      if (!Number.isInteger(body?.document_id) || body.document_id < 1) return fail('document_id', 'Vui lòng chọn tài liệu nguồn.')
+      if (body.course_id != null && (!Number.isInteger(body.course_id) || body.course_id < 1)) return fail('course_id', SOURCE_INVALID)
+      if (!Number.isInteger(body.question_count) || body.question_count < 5 || body.question_count > 20) return fail('question_count', 'Số câu hỏi phải từ 5 đến 20.')
+      const source = personalSources.find((s) => s.document_id === body.document_id && (body.course_id == null ? s.kind === 'personal' : s.course?.id === body.course_id))
+      if (!source) return fail('document_id', SOURCE_INVALID)
+      if (mine().length >= control.maxPersonalQuizzes) return send(res, 422, { message: `Bạn đã lưu tối đa ${control.maxPersonalQuizzes} quiz cá nhân. Hãy xóa bớt quiz cũ trước khi tạo mới.`, code: 'personal_quiz_limit_reached' })
+      if (control.personalQuizRemaining <= 0) return send(res, 429, { message: 'Bạn đã dùng hết 10 lượt tạo quiz bằng AI hôm nay. Vui lòng quay lại vào ngày mai.', code: 'personal_quiz_daily_limit' })
+      control.personalQuizRemaining--
+      await sleep(control.personalQuizGenerateDelayMs)
+      if (override(res, control.personalQuizGenerateQueue.shift())) return
+      const quiz = simulatedPersonalQuiz(nextPersonalQuizId++, student.id, { document_id: source.document_id, question_count: body.question_count }, new Date().toISOString())
+      personalQuizzes.push(quiz)
+      return send(res, 201, { data: pqResource(quiz) })
+    }
+    if (quizKey !== null && !isSubs && req.method === 'DELETE') {
+      if (!owned) return send(res, 404, PQ_NOT_FOUND)
+      owned.deleted = true // xóa mềm, bài làm vẫn còn
+      return send(res, 204)
+    }
+    if (quizKey !== null && isSubs && subId === null && req.method === 'POST') {
+      const mode = control.personalSubmitQueue.shift()
+      const unreachable = () => { res.writeHead(504, { 'Content-Type': 'text/plain' }); res.end('Gateway Timeout') }
+      if (mode === 'unreachable') return unreachable()
+      if (mode !== 'store_then_unreachable' && override(res, mode)) return
+      // SubmitQuizRequest – chỉ định dạng
+      const token = typeof body?.client_attempt_token === 'string' ? body.client_attempt_token.trim().toLowerCase() : null
+      if (!token || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(token)) return fail('client_attempt_token', 'Mã lượt nộp không hợp lệ.')
+      if (!Number.isInteger(body.time_spent_seconds) || body.time_spent_seconds < 0 || body.time_spent_seconds > 86400) return fail('time_spent_seconds', 'Thời gian làm bài không hợp lệ.')
+      if (!Array.isArray(body.answers) || body.answers.length < 5 || body.answers.length > 20) return fail('answers', 'Bài nộp phải có từ 5 đến 20 câu trả lời.')
+      for (const [index, answer] of body.answers.entries()) {
+        if (!answer || !Number.isInteger(answer.question_id) || !('selected_answer' in answer)) return fail(`answers.${index}`, 'Câu trả lời không hợp lệ.')
+        if (answer.selected_answer !== null && !['A', 'B', 'C', 'D'].includes(answer.selected_answer)) return fail(`answers.${index}.selected_answer`, 'Lựa chọn phải là A, B, C, D hoặc null.')
+      }
+      // PersonalQuizSubmissionService: tra token theo người gọi TRƯỚC → replay 200 / khác nội dung 409
+      const existing = submissions.find((s) => s.user_id === student.id && s.token === token)
+      if (existing) {
+        const sent = Object.fromEntries(body.answers.map((a) => [a.question_id, a.selected_answer]))
+        const same = existing.course_id === null && existing.quiz_id === quizKey && existing.time_spent_seconds === body.time_spent_seconds
+          && existing.answers.length === body.answers.length && existing.answers.every((a) => a.question_id in sent && sent[a.question_id] === a.selected_answer)
+        if (!same) return send(res, 409, { message: 'Mã lượt nộp này đã được dùng cho một bài nộp khác.', code: 'submission_token_conflict' })
+        return send(res, 200, { data: subResource(existing) })
+      }
+      if (!owned) return send(res, 404, PQ_NOT_FOUND)
+      const ids = body.answers.map((a) => a.question_id)
+      if (new Set(ids).size !== ids.length || ids.length !== owned.questions.length || !owned.questions.every((q) => ids.includes(q.id))) return fail('answers', 'Bài nộp phải trả lời đúng và đủ các câu hỏi của quiz.')
+      const selected = Object.fromEntries(body.answers.map((a) => [a.question_id, a.selected_answer]))
+      const rows = owned.questions.map((q, i) => ({ position: i + 1, question_id: q.id, content: q.content, choices: q.choices, selected_answer: selected[q.id], correct_answer: q.correct, is_correct: selected[q.id] === q.correct, explanation: q.explanation }))
+      const correct = rows.filter((r) => r.is_correct).length
+      const n = rows.length
+      const stored = {
+        id: nextSubmissionId++, user_id: student.id, course_id: null, quiz_id: quizKey, token, attempt_type: 'practice',
+        score: (Math.floor((20000 * correct + n) / (2 * n)) / 100).toFixed(2), correct_count: correct, question_count: n,
+        time_spent_seconds: body.time_spent_seconds, submitted_at: new Date().toISOString(), answers: rows,
+      }
+      submissions.push(stored)
+      if (mode === 'store_then_unreachable') return unreachable()
+      return send(res, 201, { data: subResource(stored) })
     }
     return send(res, 405, { message: 'Method not allowed' })
   }

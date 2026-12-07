@@ -38,14 +38,14 @@ async function load() {
   errorMessage.value = ''
   result.value = null
   quizTitle.value = ''
-  try {
-    const submission = await getPersonalQuizSubmission(props.quizId, props.submissionId)
-    if (current !== requestId) return
-    result.value = submission
-    status.value = 'ready'
-  } catch (error) {
-    if (current !== requestId) return
-    const apiError = normalizeCourseApiError(error, {
+  // Tải song song; tiêu đề quiz chỉ để hiển thị nên lỗi ở đó không chặn việc xem lại bài làm.
+  const [submissionOutcome, quizOutcome] = await Promise.allSettled([
+    getPersonalQuizSubmission(props.quizId, props.submissionId),
+    getPersonalQuiz(props.quizId),
+  ])
+  if (current !== requestId) return
+  if (submissionOutcome.status === 'rejected') {
+    const apiError = normalizeCourseApiError(submissionOutcome.reason, {
       notFoundMessage: 'Không tìm thấy bài làm hoặc quiz đã bị xóa.',
     })
     if (apiError.kind === 'forbidden') {
@@ -57,13 +57,9 @@ async function load() {
     status.value = 'error'
     return
   }
-  // Tiêu đề quiz chỉ để hiển thị: lỗi ở đây không chặn việc xem lại bài làm.
-  try {
-    const quiz = await getPersonalQuiz(props.quizId)
-    if (current === requestId) quizTitle.value = quiz.title
-  } catch {
-    // giữ tiêu đề dự phòng
-  }
+  if (quizOutcome.status === 'fulfilled') quizTitle.value = quizOutcome.value.title
+  result.value = submissionOutcome.value
+  status.value = 'ready'
 }
 
 watch(
