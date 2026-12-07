@@ -1,4 +1,4 @@
-// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4, S11 (Thống kê & Mục tiêu) (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
+// BACKEND GIẢ LẬP CHỈ DÙNG CHO KIỂM THỬ GIAO DIỆN S1–S4, S11 (Thống kê & Mục tiêu), S12 (Lộ trình AI) (kể cả Tổng quan) và S5.4d (làm/nộp quiz) – không dùng database,
 // không phải code production. S5.4d mô phỏng StudentQuizController, StudentQuizSubmissionController, SubmitQuizRequest,
 // QuizSubmissionService (tra token → replay 200 / 409 → 404 / 422 → 201) và QuizGrader.
 // P2-3 (S6) mô phỏng EnrollmentProgressCalculator (công thức C1 + mốc progress_scope_link_id), khối `progress` của
@@ -25,6 +25,7 @@ let quizQuestions, submissions, nextSubmissionId, completions, certificates, nex
 let watchSessions, watchProgress, watchLog, watchStats
 let chatConversations, nextChatConversationId, nextChatMessageId, chatStats
 let goals, nextGoalId
+let studyPlans, nextStudyPlanId
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString()
 
 function reset() {
@@ -165,6 +166,15 @@ function reset() {
   ]
   nextGoalId = 7100
   Object.assign(control, { analytics: 'normal', analyticsDelayMs: 0, goalsList: 'normal', goalsDelayMs: 0, goalWriteQueue: [], goalWriteDelayMs: 0 })
+  // ROADMAP-B (S12) – /api/student/study-plans (StudentStudyPlanController). Lộ trình là dữ liệu GIẢ LẬP, KHÔNG gọi AI:
+  // POST trả lộ trình mẫu dựng từ input (simulatedPlan). Một lộ trình của người khác (→ 404) và một lộ trình của sinh
+  // viên thử tạo 15 ngày trước (đang ở tuần 3). planGenerateQueue: chế độ cho từng lần tạo; remainingGenerations: lượt còn.
+  studyPlans = [
+    seedPlan(8001, 99, 'Lộ trình của người khác', iso(60)),
+    seedPlan(8002, student.id, 'Lập trình web cơ bản', iso(15 * 1440)),
+  ]
+  nextStudyPlanId = 8100
+  Object.assign(control, { studyPlansList: 'normal', studyPlansDelayMs: 0, studyPlanDetail: 'normal', planGenerateQueue: [], planGenerateDelayMs: 0, planTaskQueue: [], remainingGenerations: 10, maxPlans: 20 })
   log = []
 }
 
@@ -218,6 +228,77 @@ function goalErrors(body, existing) {
     if (end < start) errors.end_date = ['Ngày kết thúc phải từ ngày bắt đầu trở đi.']
   }
   return errors
+}
+
+/** Lộ trình mẫu (GIẢ LẬP) – 2 giai đoạn, 1 nhiệm vụ đã xong */
+function seedPlan(id, userId, subject, createdAt) {
+  return {
+    id, user_id: userId, subject, level: 'intermediate', duration_weeks: 4, created_at: createdAt,
+    inputs: { course_id: 2, course_title: courses.get(2).title, hours_per_week: 5, focus: null },
+    basis: { mode: 'course', course_title: courses.get(2).title, material_percent: 25, materials_completed: 1, materials_total: 4, quizzes: [{ title: 'Quiz ôn tập', best_score: null, attempts: 0 }, { title: 'Quiz chương 1', best_score: 55, attempts: 2 }], weak_question_count: 3 },
+    overview: 'Lộ trình mẫu giả lập: củng cố routing trước, sau đó ôn tập và làm lại quiz chương 1.',
+    stages: [
+      { id: 's1', title: 'Nền tảng routing', week_start: 1, week_end: 2, objective: 'Hiểu cách khai báo route.', tasks: [
+        { id: 's1t1', title: 'Đọc Bài 2 – Routing', description: 'Đọc và ghi chú các loại route.', type: 'study', minutes: 90, ref: { kind: 'material', id: 201, course_id: 2, title: 'Bài 2 – Routing' }, done: true, done_at: iso(10 * 1440) },
+        { id: 's1t2', title: 'Bài tập route có tham số', description: '', type: 'practice', minutes: 60, ref: null, done: false, done_at: null },
+      ] },
+      { id: 's2', title: 'Ôn tập và kiểm tra', week_start: 3, week_end: 4, objective: 'Làm lại quiz chương 1 đạt từ 70.', tasks: [
+        { id: 's2t1', title: 'Làm lại Quiz chương 1', description: 'Tập trung các câu đã sai.', type: 'quiz', minutes: 30, ref: { kind: 'quiz', id: 50, course_id: 2, title: 'Quiz chương 1' }, done: false, done_at: null },
+        { id: 's2t2', title: 'Ôn tập <b>middleware</b>', description: '<img src=x onerror="window.__xss=1">', type: 'review', minutes: 45, ref: null, done: false, done_at: null },
+      ] },
+    ],
+    tips: ['Học đều mỗi ngày 45 phút.', 'Ghi lại lỗi sai sau mỗi lần làm quiz.'],
+    model: 'mock-simulated',
+  }
+}
+
+/** StudyPlanResource (summary = true → không có stages/tips/basis) */
+function planResource(p, summary = false) {
+  let done = 0, total = 0
+  for (const st of p.stages) for (const t of st.tasks) { total++; if (t.done) done++ }
+  const base = { id: p.id, subject: p.subject, level: p.level, duration_weeks: p.duration_weeks, hours_per_week: p.inputs.hours_per_week, focus: p.inputs.focus, course: p.inputs.course_id ? { id: p.inputs.course_id, title: p.inputs.course_title } : null, overview: p.overview, progress: { done, total, percent: total ? Math.floor(done * 100 / total) : 0 }, created_at: p.created_at, updated_at: p.updated_at ?? p.created_at }
+  return summary ? base : { ...base, basis: p.basis, stages: p.stages, tips: p.tips, model: p.model, generated_at: p.created_at }
+}
+
+/** Kiểm tra như StoreStudyPlanRequest (+ khóa học đã ghi danh như StudyPlanService) */
+function planErrors(body) {
+  const errors = {}
+  const subject = typeof body.subject === 'string' ? body.subject.trim() : ''
+  if (subject.length < 2) errors.subject = [subject ? 'Môn học cần ít nhất 2 ký tự.' : 'Vui lòng nhập môn học hoặc chủ đề.']
+  else if (subject.length > 150) errors.subject = ['Môn học tối đa 150 ký tự.']
+  if (!['beginner', 'intermediate', 'advanced'].includes(body.level)) errors.level = ['Trình độ không hợp lệ.']
+  if (!Number.isInteger(body.duration_weeks) || body.duration_weeks < 1 || body.duration_weeks > 16) errors.duration_weeks = ['Thời lượng từ 1 đến 16 tuần.']
+  if (!Number.isInteger(body.hours_per_week) || body.hours_per_week < 1 || body.hours_per_week > 40) errors.hours_per_week = ['Tối đa 40 giờ mỗi tuần.']
+  if (body.focus != null && (typeof body.focus !== 'string' || body.focus.length > 500)) errors.focus = ['Ghi chú tối đa 500 ký tự.']
+  if (body.course_id != null && !errors.course_id && !own(body.course_id)) errors.course_id = ['Bạn chỉ có thể tạo lộ trình cho khóa học đã ghi danh.']
+  return errors
+}
+
+/** Đầu ra "AI" GIẢ LẬP dựng từ input – chia đều tuần cho 2 giai đoạn, gắn học liệu/quiz thật của khóa học nếu có */
+function simulatedPlan(body) {
+  const weeks = body.duration_weeks
+  const half = Math.max(1, Math.ceil(weeks / 2))
+  const course = body.course_id ? courses.get(body.course_id) : null
+  const mats = course ? materials.filter((m) => m.course_id === course.id && m.retired_at === null) : []
+  const quiz = course ? quizzes.find((q) => q.course_id === course.id && q.review_status === 'approved') : null
+  const ref = (m) => (m ? { kind: 'material', id: m.id, course_id: m.course_id, title: m.title } : null)
+  return {
+    id: nextStudyPlanId++, user_id: student.id, subject: body.subject.trim(), level: body.level, duration_weeks: weeks, created_at: new Date().toISOString(),
+    inputs: { course_id: course?.id ?? null, course_title: course?.title ?? null, hours_per_week: body.hours_per_week, focus: body.focus?.trim() || null },
+    basis: course ? { mode: 'course', course_title: course.title, material_percent: 0, materials_completed: 0, materials_total: mats.length, quizzes: quiz ? [{ title: quiz.title, best_score: null, attempts: 0 }] : [], weak_question_count: 0 } : { mode: 'subject', courses_considered: enrollments.filter((e) => e.user_id === student.id).length },
+    overview: `Lộ trình ${weeks} tuần (GIẢ LẬP) cho ${body.subject.trim()}.`,
+    stages: [
+      { id: 's1', title: 'Nắm nền tảng', week_start: 1, week_end: half, objective: 'Học các khái niệm chính.', tasks: [
+        { id: 's1t1', title: mats[0] ? `Học ${mats[0].title}` : 'Đọc giáo trình chương 1', description: 'Đọc và tóm tắt ý chính.', type: 'study', minutes: 60, ref: ref(mats[0]), done: false, done_at: null },
+        { id: 's1t2', title: 'Bài tập bổ sung', description: 'Luyện các dạng bài cơ bản.', type: 'practice', minutes: 45, ref: null, done: false, done_at: null },
+      ] },
+      { id: 's2', title: 'Ôn tập và kiểm tra', week_start: Math.min(weeks, half + 1), week_end: weeks, objective: 'Củng cố và tự đánh giá.', tasks: [
+        { id: 's2t1', title: quiz ? `Làm ${quiz.title}` : 'Tự kiểm tra', description: '', type: 'quiz', minutes: 30, ref: quiz ? { kind: 'quiz', id: quiz.id, course_id: quiz.course_id, title: quiz.title } : null, done: false, done_at: null },
+      ] },
+    ],
+    tips: ['Học đều mỗi ngày.'],
+    model: 'mock-simulated',
+  }
 }
 
 /** Thống kê GIẢ LẬP theo hợp đồng StudentAnalyticsService::forStudent; khối goals tính từ kho mục tiêu của mock */
@@ -487,6 +568,7 @@ createServer(async (req, res) => {
   if (url.pathname === '/__completions') return send(res, 200, [...completions.entries()].map(([key, value]) => ({ key, ...value })))
   // P0.5c V-4B – nhật ký request theo dõi xem video, phiên, tiến độ và số request nhịp báo đồng thời tối đa
   if (url.pathname === '/__goals') return send(res, 200, goals)
+  if (url.pathname === '/__plans') return send(res, 200, studyPlans)
   if (url.pathname === '/__chat') return send(res, 200, { conversations: chatConversations, stats: chatStats })
   if (url.pathname === '/__watch') return send(res, 200, { log: watchLog, sessions: [...watchSessions.values()], progress: Object.fromEntries(watchProgress), maxConcurrent: watchStats.maxConcurrent })
   if (url.pathname === '/__control') {
@@ -638,6 +720,55 @@ createServer(async (req, res) => {
       if (Object.keys(errors).length) return send(res, 422, { message: Object.values(errors)[0][0], errors })
       for (const key of ['goal', 'start_date', 'end_date', 'status']) if (key in body) owned[key] = key === 'goal' ? body.goal.trim() : body[key]
       return send(res, 200, { data: goalResource(owned) })
+    }
+    return send(res, 405, { message: 'Method not allowed' })
+  }
+  // ---- ROADMAP-B (S12): /api/student/study-plans[/{id}[/tasks/{task}]] – role:student; của người khác → 404 ----
+  const planMatch = url.pathname.match(/^\/api\/student\/study-plans(?:\/(\d+)(?:\/tasks\/([^/]+))?)?$/)
+  if (planMatch) {
+    if (user.role !== 'student') return send(res, 403, { message: 'Bạn không có quyền truy cập chức năng này.', code: 'forbidden' })
+    const id = planMatch[1] ? Number(planMatch[1]) : null
+    const taskId = planMatch[2] ?? null
+    const mine = () => studyPlans.filter((p) => p.user_id === student.id)
+    if (id === null && req.method === 'GET') {
+      await sleep(control.studyPlansDelayMs)
+      if (override(res, control.studyPlansList)) return
+      const list = control.studyPlansList === 'empty' ? [] : mine().sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+      return send(res, 200, { data: list.map((p) => planResource(p, true)), meta: { max_plans: control.maxPlans, daily_limit: 10, remaining_generations: control.remainingGenerations } })
+    }
+    const owned = id !== null ? studyPlans.find((p) => p.id === id && p.user_id === student.id) : null
+    if (id !== null && taskId === null && req.method === 'GET') {
+      if (override(res, control.studyPlanDetail)) return
+      return owned ? send(res, 200, { data: planResource(owned) }) : send(res, 404, { message: 'Không tìm thấy lộ trình học.' })
+    }
+    if (!req.headers['x-xsrf-token']) return send(res, 419, { message: 'CSRF token mismatch.' })
+    const body = raw ? JSON.parse(raw) : {}
+    if (id === null && req.method === 'POST') {
+      const errors = planErrors(body)
+      if (Object.keys(errors).length) return send(res, 422, { message: Object.values(errors)[0][0], errors })
+      if (mine().length >= control.maxPlans) return send(res, 422, { message: `Bạn đã lưu tối đa ${control.maxPlans} lộ trình. Hãy xóa bớt lộ trình cũ trước khi tạo mới.`, code: 'study_plan_limit_reached' })
+      if (control.remainingGenerations <= 0) return send(res, 429, { message: 'Bạn đã dùng hết 10 lượt tạo lộ trình bằng AI trong 24 giờ. Vui lòng quay lại sau.', code: 'study_plan_daily_limit' })
+      control.remainingGenerations--
+      await sleep(control.planGenerateDelayMs)
+      if (override(res, control.planGenerateQueue.shift())) return
+      const plan = simulatedPlan(body)
+      studyPlans.push(plan)
+      return send(res, 201, { data: planResource(plan) })
+    }
+    if (id !== null && taskId !== null && req.method === 'PATCH') {
+      if (override(res, control.planTaskQueue.shift())) return
+      if (!owned) return send(res, 404, { message: 'Không tìm thấy lộ trình học.' })
+      if (typeof body.done !== 'boolean') return send(res, 422, { message: 'Thiếu trạng thái nhiệm vụ.', errors: { done: ['Thiếu trạng thái nhiệm vụ.'] } })
+      const task = owned.stages.flatMap((st) => st.tasks).find((t) => t.id === taskId)
+      if (!task) return send(res, 404, { message: 'Không tìm thấy nhiệm vụ trong lộ trình.' })
+      task.done = body.done
+      task.done_at = body.done ? new Date().toISOString() : null
+      return send(res, 200, { data: planResource(owned) })
+    }
+    if (id !== null && taskId === null && req.method === 'DELETE') {
+      if (!owned) return send(res, 404, { message: 'Không tìm thấy lộ trình học.' })
+      studyPlans = studyPlans.filter((p) => p !== owned)
+      return send(res, 204)
     }
     return send(res, 405, { message: 'Method not allowed' })
   }
